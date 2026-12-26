@@ -22,4 +22,4 @@ A Rosetta Stone–style **Dynamic Immersion** language learning app powered enti
 
 ## License
 
-This project is licensed under the **MIT Non-Commercial License (MIT-NC)** — see [`LICENSE`](LICENSE) for details.
+This project is licensed under the **MIT No Claude License (MIT-NC)** — see [`LICENSE`](LICENSE) for details.
