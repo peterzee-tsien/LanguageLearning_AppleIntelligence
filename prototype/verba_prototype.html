@@ -1,0 +1,3332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verba — iOS 26 Local-AI Dynamic Immersion Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; }
+
+    /* Semantic surfaces & subtle tints using color-mix without local :root fallbacks */
+    .tint-primary { background-color: color-mix(in srgb, var(--primary) 14%, transparent); }
+    .tint-success { background-color: color-mix(in srgb, var(--success) 15%, transparent); }
+    .tint-warning { background-color: color-mix(in srgb, var(--warning) 16%, transparent); }
+    .tint-error   { background-color: color-mix(in srgb, var(--error) 15%, transparent); }
+    .tint-chart1  { background-color: color-mix(in srgb, var(--chart-1) 16%, transparent); }
+    .tint-chart2  { background-color: color-mix(in srgb, var(--chart-2) 16%, transparent); }
+    .tint-chart3  { background-color: color-mix(in srgb, var(--chart-3) 16%, transparent); }
+    .tint-chart4  { background-color: color-mix(in srgb, var(--chart-4) 16%, transparent); }
+    .tint-chart5  { background-color: color-mix(in srgb, var(--chart-5) 16%, transparent); }
+
+    .border-primary-soft { border-color: color-mix(in srgb, var(--primary) 42%, transparent); }
+    .border-success-soft { border-color: color-mix(in srgb, var(--success) 48%, transparent); }
+    .border-warning-soft { border-color: color-mix(in srgb, var(--warning) 48%, transparent); }
+    .border-error-soft   { border-color: color-mix(in srgb, var(--error) 48%, transparent); }
+
+    /* German & EFIGS Gender Cue Underlines */
+    .g-masc { border-bottom: 2.5px solid var(--chart-1); padding-bottom: 1px; font-weight: 600; }
+    .g-fem  { border-bottom: 2.5px solid var(--chart-4); padding-bottom: 1px; font-weight: 600; }
+    .g-neut { border-bottom: 2.5px solid var(--chart-3); padding-bottom: 1px; font-weight: 600; }
+    .g-dat  { border-bottom: 2.5px dashed var(--chart-5); padding-bottom: 1px; font-weight: 600; }
+
+    /* Waveform & Camera Scan Animations */
+    @keyframes wavePulse {
+      0%, 100% { transform: scaleY(0.28); }
+      50% { transform: scaleY(1); }
+    }
+    .wave-bar {
+      transform-origin: center;
+      transition: transform 150ms ease;
+    }
+    .wave-active .wave-bar {
+      animation: wavePulse var(--wave-speed, 620ms) ease-in-out infinite;
+    }
+    .wave-active .wave-bar:nth-child(2) { animation-delay: 80ms; }
+    .wave-active .wave-bar:nth-child(3) { animation-delay: 160ms; }
+    .wave-active .wave-bar:nth-child(4) { animation-delay: 240ms; }
+    .wave-active .wave-bar:nth-child(5) { animation-delay: 120ms; }
+    .wave-active .wave-bar:nth-child(6) { animation-delay: 200ms; }
+    .wave-active .wave-bar:nth-child(7) { animation-delay: 60ms; }
+
+    @keyframes scanSweep {
+      0% { top: 4%; opacity: 0.9; }
+      50% { top: 90%; opacity: 1; }
+      100% { top: 4%; opacity: 0; }
+    }
+    .scan-laser {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--primary);
+      box-shadow: 0 0 14px var(--primary);
+      animation: scanSweep 700ms ease-in-out;
+      pointer-events: none;
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-pop { animation: popIn 220ms ease-out; }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Card hover lift */
+    .scene-card {
+      transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .scene-card:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
+    .scene-card:active:not(:disabled) {
+      transform: scale(0.99);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-w-0">
+
+  <div class="max-w-5xl mx-auto px-3 sm:px-5 py-3 sm:py-5 space-y-3 sm:space-y-4">
+
+    <!-- TOP HEADER: Brand + Language & Dialect Switcher -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3 sm:p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4.5 6.5L10.5 18.5L14.2 11.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M14.5 7.5C16.8 8.3 18.5 10.2 18.5 12.5C18.5 14.8 16.8 16.7 14.5 17.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="19.5" cy="6.5" r="2" fill="currentColor"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight text-[var(--foreground)] leading-tight">Verba</h1>
+              <span class="text-xs font-medium px-2 py-0.5 rounded-full tint-primary text-[var(--primary)] border border-primary-soft">iOS 26 · A17 Pro</span>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] truncate">Local-AI Dynamic Immersion · EFIGS Zero-Cloud Prototype</p>
+          </div>
+        </div>
+
+        <!-- Quick Controls: Dialect, 0.75x Speed, Gender Cues -->
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+            <span class="sr-only">Dialect</span>
+            <select id="dialectSelect" class="bg-[var(--content)] text-[var(--foreground)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"></select>
+          </label>
+
+          <button id="speedToggleBtn" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-medium text-[var(--foreground)] hover:border-[var(--primary)] transition" title="Toggle articulated 0.75x speech playback">
+            <span id="speedDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)]"></span>
+            <span id="speedLabel">1.0× Natural</span>
+          </button>
+
+          <button id="genderToggleBtn" type="button" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] text-xs font-medium text-[var(--foreground)] hover:border-[var(--primary)] transition" title="Toggle German / EFIGS gender & case color cues">
+            <span id="genderDot" class="w-2 h-2 rounded-full bg-[var(--muted-foreground)]"></span>
+            <span id="genderLabel">DE Cues: Off</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- EFIGS 5-Language Bar -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5" role="tablist" aria-label="EFIGS Target Languages" id="langSwitcher"></div>
+    </header>
+
+    <!-- LIVE ON-DEVICE TELEMETRY STRIP (Collapsible on mobile) -->
+    <section class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden" aria-label="iPhone 15 Pro Max Runtime Telemetry">
+      <button id="telemetryToggleBtn" type="button" class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--content)] transition">
+        <div class="flex items-center gap-2 min-w-0 flex-wrap">
+          <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full tint-success text-[var(--success)] font-semibold">
+            <span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>
+            100% Offline · Airplane Mode
+          </span>
+          <span id="telemetryCompactSummary" class="text-[var(--muted-foreground)] truncate">iPhone 15 Pro Max · 0.92 GB RAM · Thermal: Nominal · 640 / 4,096 tok</span>
+        </div>
+        <span id="telemetryChevron" class="text-xs text-[var(--muted-foreground)] shrink-0">Hide ▴</span>
+      </button>
+
+      <div id="telemetryBody" class="border-t border-[var(--card-border)] px-3.5 py-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <!-- Metric 1: FoundationModels -->
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-[var(--muted-foreground)] font-medium">FoundationModels 3B</span>
+            <span id="tmFmState" class="font-mono font-semibold text-[var(--primary)]">ANE Prewarmed</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+            <span id="tmFmDetail">OS Daemon · 0 MB App RAM</span>
+            <span id="tmFmLatency" class="font-mono tabular-nums text-[var(--foreground)]">138 ms</span>
+          </div>
+        </div>
+
+        <!-- Metric 2: SpeechAnalyzer + CTC -->
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-[var(--muted-foreground)] font-medium">SpeechAnalyzer iOS 26</span>
+            <span id="tmSpeechState" class="font-mono font-semibold text-[var(--success)]">Ready</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+            <span>EFIGS CTC 72-phoneme</span>
+            <span class="font-mono tabular-nums text-[var(--foreground)]">int8 ANE</span>
+          </div>
+        </div>
+
+        <!-- Metric 3: App RAM & Thermals -->
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-[var(--muted-foreground)] font-medium">App Resident RAM</span>
+            <span id="tmRamVal" class="font-mono tabular-nums font-semibold text-[var(--foreground)]">0.92 / 1.10 GB</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-[var(--muted-foreground)]">Thermal State</span>
+            <span id="tmThermal" class="font-semibold text-[var(--success)]">Nominal (Cool)</span>
+          </div>
+        </div>
+
+        <!-- Metric 4: 4K Context Window Bar -->
+        <div class="bg-[var(--content)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-[var(--muted-foreground)] font-medium">4K Context Window</span>
+            <span id="tmTokLabel" class="font-mono tabular-nums font-semibold text-[var(--foreground)]">640 / 4,096 tok</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-[var(--border)] overflow-hidden">
+            <div id="tmTokBar" class="h-full rounded-full bg-[var(--primary)] transition-all duration-300" style="width: 16%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN iPHONE-INSPIRED WORKSPACE SHELL -->
+    <main class="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-hidden">
+
+      <!-- 4-TAB NAVIGATION STRIP -->
+      <nav class="flex items-center gap-1.5 p-2.5 border-b border-[var(--card-border)] bg-[var(--content)] overflow-x-auto no-scrollbar" role="tablist" aria-label="Verba Learning Modes" id="mainTabs"></nav>
+
+      <!-- ACTIVE TAB CONTENT CONTAINER -->
+      <div id="tabContent" class="p-3.5 sm:p-5 min-w-0"></div>
+
+    </main>
+
+    <!-- FOOTER LEGEND -->
+    <footer class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[var(--muted-foreground)]">
+      <span>Verba v1 Prototype · Native iOS 26 Stack (FoundationModels + SpeechAnalyzer + Core ML CTC + Apple Vision)</span>
+      <span id="audioEngineNotice">Audio: Web Speech API + Local Waveform Fallback</span>
+    </footer>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. EFIGS LANGUAGE METADATA & DIALECT PROFILES
+  // =========================================================================
+  const LANGUAGES = {
+    fr: {
+      code: 'fr',
+      name: 'Français',
+      short: 'FR',
+      dialects: [
+        { code: 'fr-FR', label: 'fr-FR · Paris' },
+        { code: 'fr-CA', label: 'fr-CA · Montréal' }
+      ],
+      hasGender: true,
+      genderNote: 'Gender cues: le/un (Masc) · la/une (Fem)'
+    },
+    it: {
+      code: 'it',
+      name: 'Italiano',
+      short: 'IT',
+      dialects: [
+        { code: 'it-IT', label: 'it-IT · Roma' }
+      ],
+      hasGender: true,
+      genderNote: 'Gender cues: il/lo (Masc) · la (Fem)'
+    },
+    es: {
+      code: 'es',
+      name: 'Español',
+      short: 'ES',
+      dialects: [
+        { code: 'es-ES', label: 'es-ES · Madrid' },
+        { code: 'es-MX', label: 'es-MX · CDMX' }
+      ],
+      hasGender: true,
+      genderNote: 'Gender cues: el/los (Masc) · la/las (Fem)'
+    },
+    en: {
+      code: 'en',
+      name: 'English',
+      short: 'EN',
+      dialects: [
+        { code: 'en-US', label: 'en-US · General' },
+        { code: 'en-GB', label: 'en-GB · London' }
+      ],
+      hasGender: false,
+      genderNote: 'Focus cues: verb aspect & phrasal particles'
+    },
+    de: {
+      code: 'de',
+      name: 'Deutsch',
+      short: 'DE',
+      dialects: [
+        { code: 'de-DE', label: 'de-DE · Berlin' },
+        { code: 'de-AT', label: 'de-AT · Wien' }
+      ],
+      hasGender: true,
+      genderNote: 'DE Gender/Case: der/den (Masc) · die (Fem/Pl) · das (Neut) · dem (Dat)'
+    }
+  };
+
+  // =========================================================================
+  // 2. BESPOKE SELF-CONTAINED INLINE SVG SCENE ARTWORK
+  //    Every scene clearly contrasts gender, count, action, color, or case!
+  // =========================================================================
+  function svgWrap(inner, bgTop, bgBottom, w = 240, h = 156) {
+    return `<svg viewBox="0 0 ${w} ${h}" class="w-full h-auto block rounded-xl" role="img" aria-hidden="true">
+      <defs>
+        <linearGradient id="bg_${Math.abs(hashStr(inner)).toString(36)}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${bgTop}"/>
+          <stop offset="100%" stop-color="${bgBottom}"/>
+        </linearGradient>
+      </defs>
+      <rect width="${w}" height="${h}" rx="12" fill="url(#bg_${Math.abs(hashStr(inner)).toString(36)})"/>
+      ${inner}
+    </svg>`;
+  }
+
+  function hashStr(s) {
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) - h) + s.charCodeAt(i);
+    return h | 0;
+  }
+
+  // Reusable Vector Primitives
+  function drawPerson(cx, cy, opts = {}) {
+    const {
+      shirt = '#3b82f6', hair = '#3b261d', skin = '#f4c7a1',
+      style = 'girl', scale = 1, pose = 'stand'
+    } = opts;
+    const hairShape = style === 'girl' || style === 'woman'
+      ? `<path d="M-16,-24 C-18,-42 18,-42 16,-24 L19,-4 C14,-2 11,-5 10,-10 L-10,-10 C-11,-5 -14,-2 -19,-4 Z" fill="${hair}"/>`
+      : style === 'child'
+      ? `<path d="M-14,-24 C-14,-39 14,-39 14,-24 C10,-28 -10,-28 -14,-24 Z" fill="${hair}"/>`
+      : `<path d="M-15,-25 C-15,-41 15,-41 15,-25 C12,-31 -12,-31 -15,-25 Z" fill="${hair}"/>`;
+
+    const legs = pose === 'sit'
+      ? `<path d="M-9,22 L-9,36 L14,36" stroke="#1e293b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+         <path d="M4,22 L4,36 L22,36" stroke="#334155" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
+      : pose === 'walk'
+      ? `<line x1="-6" y1="22" x2="-15" y2="46" stroke="#1e293b" stroke-width="6.5" stroke-linecap="round"/>
+         <line x1="6" y1="22" x2="17" y2="45" stroke="#334155" stroke-width="6.5" stroke-linecap="round"/>`
+      : `<line x1="-7" y1="22" x2="-7" y2="46" stroke="#1e293b" stroke-width="6.5" stroke-linecap="round"/>
+         <line x1="7" y1="22" x2="7" y2="46" stroke="#334155" stroke-width="6.5" stroke-linecap="round"/>`;
+
+    const body = (style === 'girl' || style === 'woman')
+      ? `<path d="M-13,-4 L13,-4 L18,24 L-18,24 Z" rx="6" fill="${shirt}"/>`
+      : `<rect x="-14" y="-4" width="28" height="28" rx="8" fill="${shirt}"/>`;
+
+    return `<g transform="translate(${cx},${cy}) scale(${scale})">
+      ${legs}
+      ${body}
+      <circle cx="0" cy="-21" r="14" fill="${skin}"/>
+      ${hairShape}
+      <circle cx="-5" cy="-21" r="1.8" fill="#1e293b"/>
+      <circle cx="5" cy="-21" r="1.8" fill="#1e293b"/>
+      <path d="M-4,-14 Q0,-10 4,-14" stroke="#7c2d12" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    </g>`;
+  }
+
+  function drawApple(cx, cy, color = '#ef4444', r = 10) {
+    return `<g transform="translate(${cx},${cy})">
+      <circle cx="0" cy="2" r="${r}" fill="${color}"/>
+      <circle cx="${-r*0.3}" cy="${-r*0.15}" r="${r*0.24}" fill="#ffffff" opacity="0.35"/>
+      <path d="M0,${-r+2} Q2,${-r-5} 6,${-r-6}" stroke="#5c4033" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <ellipse cx="5" cy="${-r-2}" rx="4.5" ry="2.5" transform="rotate(-25 5 ${-r-2})" fill="#22c55e"/>
+    </g>`;
+  }
+
+  function drawGlassWater(cx, cy, color = '#38bdf8') {
+    return `<g transform="translate(${cx},${cy})">
+      <path d="M-8,-12 L8,-12 L6,12 L-6,12 Z" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.8"/>
+      <path d="M-7,-3 L7,-3 L5.5,11 L-5.5,11 Z" fill="${color}" opacity="0.8"/>
+    </g>`;
+  }
+
+  function drawDog(cx, cy, color = '#92400e', pose = 'run') {
+    if (pose === 'sleep') {
+      return `<g transform="translate(${cx},${cy})">
+        <ellipse cx="0" cy="8" rx="28" ry="13" fill="${color}"/>
+        <circle cx="-22" cy="4" r="11" fill="${color}"/>
+        <ellipse cx="-26" cy="9" rx="5" ry="8" fill="#451a03"/>
+        <path d="M-27,2 L-22,2" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+        <text x="-6" y="-12" font-size="12" font-weight="700" fill="#475569">Zzz</text>
+      </g>`;
+    }
+    return `<g transform="translate(${cx},${cy})">
+      <ellipse cx="0" cy="0" rx="24" ry="12" fill="${color}"/>
+      <circle cx="22" cy="-10" r="11" fill="${color}"/>
+      <ellipse cx="17" cy="-6" rx="4.5" ry="7.5" fill="#451a03"/>
+      <circle cx="26" cy="-12" r="1.8" fill="#1e293b"/>
+      <circle cx="32" cy="-8" r="2.5" fill="#1e293b"/>
+      <path d="M-23,-4 Q-34,-14 -26,-20" stroke="${color}" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <line x1="-14" y1="8" x2="-24" y2="23" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+      <line x1="-4" y1="9" x2="-9" y2="24" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+      <line x1="10" y1="8" x2="21" y2="23" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+      <line x1="17" y1="6" x2="29" y2="18" stroke="${color}" stroke-width="5" stroke-linecap="round"/>
+    </g>`;
+  }
+
+  function drawCat(cx, cy, color = '#1e293b') {
+    return `<g transform="translate(${cx},${cy})">
+      <ellipse cx="0" cy="2" rx="20" ry="11" fill="${color}"/>
+      <circle cx="18" cy="-8" r="10" fill="${color}"/>
+      <polygon points="11,-15 14,-24 19,-16" fill="${color}"/>
+      <polygon points="19,-16 24,-24 26,-14" fill="${color}"/>
+      <circle cx="16" cy="-9" r="1.8" fill="#fde047"/>
+      <circle cx="22" cy="-9" r="1.8" fill="#fde047"/>
+      <path d="M-19,0 Q-32,-12 -22,-22" stroke="${color}" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <line x1="-11" y1="10" x2="-11" y2="22" stroke="${color}" stroke-width="4.5" stroke-linecap="round"/>
+      <line x1="9" y1="10" x2="9" y2="22" stroke="${color}" stroke-width="4.5" stroke-linecap="round"/>
+    </g>`;
+  }
+
+  function renderSceneSVG(sceneId) {
+    switch (sceneId) {
+      // --- FRENCH DRILL 1 (Subject & Number) ---
+      case 'fr_girl_1_apple':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="35" y="106" width="170" height="10" rx="4" fill="#b45309"/>
+          ${drawPerson(118, 72, { style: 'girl', shirt: '#ec4899', hair: '#451a03' })}
+          ${drawApple(146, 67, '#ef4444', 10)}
+          <rect x="12" y="12" width="38" height="22" rx="11" fill="#ffffff" opacity="0.9"/>
+          <text x="31" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">1×</text>
+        `, '#fef3c7', '#fde68a');
+
+      case 'fr_girls_2_apple':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="26" y="106" width="188" height="10" rx="4" fill="#b45309"/>
+          ${drawPerson(82, 74, { style: 'girl', shirt: '#ec4899', hair: '#451a03', scale: 0.94 })}
+          ${drawApple(107, 68, '#ef4444', 9)}
+          ${drawPerson(156, 74, { style: 'girl', shirt: '#8b5cf6', hair: '#78350f', scale: 0.94 })}
+          ${drawApple(181, 68, '#ef4444', 9)}
+          <rect x="12" y="12" width="38" height="22" rx="11" fill="#ffffff" opacity="0.9"/>
+          <text x="31" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">2×</text>
+        `, '#fce7f3', '#fbcfe8');
+
+      case 'fr_boy_1_water':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="35" y="106" width="170" height="10" rx="4" fill="#b45309"/>
+          ${drawPerson(115, 72, { style: 'boy', shirt: '#2563eb', hair: '#1e293b' })}
+          ${drawGlassWater(146, 68, '#38bdf8')}
+        `, '#e0f2fe', '#bae6fd');
+
+      case 'fr_boys_2_green_apple':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="26" y="106" width="188" height="10" rx="4" fill="#b45309"/>
+          ${drawPerson(82, 74, { style: 'boy', shirt: '#0ea5e9', hair: '#1e293b', scale: 0.94 })}
+          ${drawApple(107, 68, '#22c55e', 9)}
+          ${drawPerson(156, 74, { style: 'boy', shirt: '#14b8a6', hair: '#451a03', scale: 0.94 })}
+          ${drawApple(181, 68, '#22c55e', 9)}
+        `, '#dcfce7', '#bbf7d0');
+
+      // --- FRENCH DRILL 2 (Gender, Color & Preposition: sur/sous) ---
+      case 'fr_shirt_white_on_bed':
+        return svgWrap(`
+          <rect x="0" y="118" width="240" height="38" fill="#cbd5e1"/>
+          <rect x="34" y="76" width="172" height="38" rx="8" fill="#6366f1"/>
+          <rect x="34" y="54" width="16" height="72" rx="4" fill="#78350f"/>
+          <rect x="190" y="76" width="16" height="50" rx="4" fill="#78350f"/>
+          <rect x="54" y="68" width="38" height="14" rx="6" fill="#e0e7ff"/>
+          <!-- White shirt ON bed -->
+          <path d="M112,56 L124,48 L148,48 L160,56 L154,66 L147,63 L147,82 L125,82 L125,63 L118,66 Z" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
+          <path d="M136,24 L136,42" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <polygon points="136,45 131,37 141,37" fill="#0f172a"/>
+        `, '#eef2ff', '#dbeafe');
+
+      case 'fr_hat_black_on_bed':
+        return svgWrap(`
+          <rect x="0" y="118" width="240" height="38" fill="#cbd5e1"/>
+          <rect x="34" y="76" width="172" height="38" rx="8" fill="#6366f1"/>
+          <rect x="34" y="54" width="16" height="72" rx="4" fill="#78350f"/>
+          <rect x="190" y="76" width="16" height="50" rx="4" fill="#78350f"/>
+          <rect x="54" y="68" width="38" height="14" rx="6" fill="#e0e7ff"/>
+          <!-- Black hat ON bed -->
+          <ellipse cx="136" cy="73" rx="28" ry="6" fill="#0f172a"/>
+          <path d="M118,72 L122,50 Q136,46 150,50 L154,72 Z" fill="#1e293b"/>
+          <rect x="120" y="65" width="32" height="5" fill="#ef4444"/>
+        `, '#f1f5f9', '#e2e8f0');
+
+      case 'fr_shirt_blue_under_bed':
+        return svgWrap(`
+          <rect x="0" y="122" width="240" height="34" fill="#cbd5e1"/>
+          <rect x="34" y="54" width="172" height="34" rx="8" fill="#6366f1"/>
+          <rect x="34" y="34" width="16" height="92" rx="4" fill="#78350f"/>
+          <rect x="190" y="54" width="16" height="72" rx="4" fill="#78350f"/>
+          <!-- Blue shirt UNDER bed -->
+          <path d="M106,104 L118,96 L142,96 L154,104 L148,113 L141,110 L141,126 L119,126 L119,110 L112,113 Z" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+          <path d="M174,104 L160,112" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <polygon points="156,114 165,115 161,106" fill="#0f172a"/>
+        `, '#dbeafe', '#bfdbfe');
+
+      case 'fr_shirts_white_on_chair':
+        return svgWrap(`
+          <rect x="0" y="120" width="240" height="36" fill="#cbd5e1"/>
+          <rect x="78" y="36" width="10" height="90" rx="3" fill="#92400e"/>
+          <rect x="78" y="84" width="76" height="10" rx="3" fill="#b45309"/>
+          <rect x="144" y="88" width="10" height="38" rx="3" fill="#92400e"/>
+          <!-- Two white shirts on chair -->
+          <path d="M96,68 L108,61 L130,61 L142,68 L137,76 L131,74 L131,84 L107,84 L107,74 L101,76 Z" fill="#ffffff" stroke="#64748b" stroke-width="1.8"/>
+          <path d="M102,54 L114,47 L136,47 L148,54 L143,62 L137,60 L137,70 L113,70 L113,60 L107,62 Z" fill="#f8fafc" stroke="#475569" stroke-width="1.8"/>
+          <rect x="12" y="12" width="38" height="22" rx="11" fill="#ffffff" opacity="0.9"/>
+          <text x="31" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">2×</text>
+        `, '#fef9c3', '#fde68a');
+
+      // --- ITALIAN DRILL 1 (Subject, Number & Drink/Eat) ---
+      case 'it_boy_1_water':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="34" y="106" width="172" height="10" rx="4" fill="#92400e"/>
+          ${drawPerson(114, 72, { style: 'boy', shirt: '#0284c7', hair: '#1e293b' })}
+          ${drawGlassWater(146, 68, '#38bdf8')}
+          <rect x="12" y="12" width="38" height="22" rx="11" fill="#ffffff" opacity="0.9"/>
+          <text x="31" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">1×</text>
+        `, '#e0f2fe', '#bae6fd');
+
+      case 'it_boys_2_water':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="24" y="106" width="192" height="10" rx="4" fill="#92400e"/>
+          ${drawPerson(78, 74, { style: 'boy', shirt: '#0284c7', hair: '#1e293b', scale: 0.92 })}
+          ${drawGlassWater(104, 69, '#38bdf8')}
+          ${drawPerson(152, 74, { style: 'boy', shirt: '#10b981', hair: '#451a03', scale: 0.92 })}
+          ${drawGlassWater(178, 69, '#38bdf8')}
+          <rect x="12" y="12" width="38" height="22" rx="11" fill="#ffffff" opacity="0.9"/>
+          <text x="31" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">2×</text>
+        `, '#cffafe', '#a5f3fc');
+
+      case 'it_girl_1_apple':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="34" y="106" width="172" height="10" rx="4" fill="#92400e"/>
+          ${drawPerson(114, 72, { style: 'girl', shirt: '#e11d48', hair: '#451a03' })}
+          ${drawApple(146, 68, '#ef4444', 10)}
+        `, '#ffe4e6', '#fecdd3');
+
+      case 'it_girls_2_bread':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="24" y="106" width="192" height="10" rx="4" fill="#92400e"/>
+          ${drawPerson(82, 74, { style: 'girl', shirt: '#f59e0b', hair: '#451a03', scale: 0.92 })}
+          ${drawPerson(156, 74, { style: 'girl', shirt: '#ec4899', hair: '#1e293b', scale: 0.92 })}
+          <ellipse cx="120" cy="98" rx="22" ry="9" fill="#d97706" stroke="#92400e" stroke-width="1.8"/>
+          <path d="M110,94 L115,101 M120,93 L125,101 M130,94 L134,100" stroke="#fef3c7" stroke-width="1.8"/>
+        `, '#fef3c7', '#fde68a');
+
+      // --- ITALIAN DRILL 2 (Geminate: palla vs pala) ---
+      case 'it_boy_ball_red':
+        return svgWrap(`
+          <rect x="0" y="116" width="240" height="40" fill="#86efac"/>
+          ${drawPerson(86, 76, { style: 'boy', shirt: '#2563eb', hair: '#1e293b' })}
+          <path d="M116,66 Q142,34 166,48" stroke="#0f172a" stroke-width="2.2" stroke-dasharray="4 3" fill="none"/>
+          <polygon points="170,51 161,51 166,43" fill="#0f172a"/>
+          <circle cx="182" cy="54" r="17" fill="#ef4444" stroke="#991b1b" stroke-width="2"/>
+          <path d="M167,48 Q182,56 197,48" stroke="#ffffff" stroke-width="2" fill="none" opacity="0.7"/>
+        `, '#dbeafe', '#bfdbfe');
+
+      case 'it_boy_shovel_red':
+        return svgWrap(`
+          <rect x="0" y="116" width="240" height="40" fill="#fde68a"/>
+          ${drawPerson(92, 76, { style: 'boy', shirt: '#2563eb', hair: '#1e293b' })}
+          <!-- Red Shovel (PALA) unmistakably drawn -->
+          <line x1="138" y1="36" x2="162" y2="96" stroke="#78350f" stroke-width="5.5" stroke-linecap="round"/>
+          <path d="M128,34 L148,34 L145,24 L131,24 Z" fill="none" stroke="#78350f" stroke-width="3.5"/>
+          <path d="M148,92 L176,92 L172,118 Q162,126 152,118 Z" fill="#ef4444" stroke="#991b1b" stroke-width="2"/>
+        `, '#fef3c7', '#fed7aa');
+
+      case 'it_girl_ball_blue':
+        return svgWrap(`
+          <rect x="0" y="116" width="240" height="40" fill="#86efac"/>
+          ${drawPerson(86, 76, { style: 'girl', shirt: '#ec4899', hair: '#451a03' })}
+          <path d="M116,66 Q142,34 166,48" stroke="#0f172a" stroke-width="2.2" stroke-dasharray="4 3" fill="none"/>
+          <circle cx="182" cy="54" r="17" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+          <path d="M167,48 Q182,56 197,48" stroke="#ffffff" stroke-width="2" fill="none" opacity="0.7"/>
+        `, '#fce7f3', '#fbcfe8');
+
+      case 'it_kids_ball_yellow':
+        return svgWrap(`
+          <rect x="0" y="116" width="240" height="40" fill="#86efac"/>
+          ${drawPerson(64, 78, { style: 'boy', shirt: '#0ea5e9', hair: '#1e293b', scale: 0.88 })}
+          ${drawPerson(176, 78, { style: 'girl', shirt: '#f97316', hair: '#451a03', scale: 0.88 })}
+          <circle cx="120" cy="64" r="16" fill="#facc15" stroke="#ca8a04" stroke-width="2"/>
+        `, '#dcfce7', '#bbf7d0');
+
+      // --- SPANISH DRILL 1 (Perro/Gato & Action) ---
+      case 'es_dog_brown_run':
+        return svgWrap(`
+          <rect x="0" y="106" width="240" height="50" fill="#4ade80"/>
+          <circle cx="38" cy="64" r="24" fill="#16a34a"/>
+          <rect x="34" y="84" width="8" height="28" fill="#78350f"/>
+          ${drawDog(126, 94, '#92400e', 'run')}
+          <path d="M62,92 L82,92 M56,100 L78,100" stroke="#0f172a" stroke-width="2.4" stroke-linecap="round" opacity="0.5"/>
+        `, '#bae6fd', '#e0f2fe');
+
+      case 'es_dog_brown_sleep':
+        return svgWrap(`
+          <rect x="0" y="106" width="240" height="50" fill="#4ade80"/>
+          <circle cx="196" cy="62" r="24" fill="#16a34a"/>
+          <rect x="192" y="82" width="8" height="28" fill="#78350f"/>
+          ${drawDog(114, 108, '#92400e', 'sleep')}
+        `, '#e0e7ff', '#dbeafe');
+
+      case 'es_dogs_white_run':
+        return svgWrap(`
+          <rect x="0" y="106" width="240" height="50" fill="#4ade80"/>
+          ${drawDog(74, 96, '#f8fafc', 'run')}
+          ${drawDog(166, 98, '#e2e8f0', 'run')}
+          <rect x="12" y="12" width="38" height="22" rx="11" fill="#ffffff" opacity="0.9"/>
+          <text x="31" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">2×</text>
+        `, '#bae6fd', '#e0f2fe');
+
+      case 'es_cat_black_walk':
+        return svgWrap(`
+          <rect x="0" y="106" width="240" height="50" fill="#4ade80"/>
+          <circle cx="42" cy="64" r="22" fill="#15803d"/>
+          <rect x="38" y="82" width="8" height="28" fill="#78350f"/>
+          ${drawCat(132, 98, '#1e293b')}
+        `, '#fef3c7', '#fde68a');
+
+      // --- SPANISH DRILL 2 (Sobre vs Debajo & Zumo/Jugo) ---
+      case 'es_cup_red_on':
+        return svgWrap(`
+          <rect x="0" y="122" width="240" height="34" fill="#e2e8f0"/>
+          <rect x="36" y="88" width="168" height="12" rx="4" fill="#92400e"/>
+          <rect x="48" y="100" width="10" height="34" fill="#78350f"/>
+          <rect x="182" y="100" width="10" height="34" fill="#78350f"/>
+          <!-- Red cup ON table -->
+          <rect x="102" y="54" width="34" height="34" rx="5" fill="#ef4444" stroke="#991b1b" stroke-width="2"/>
+          <path d="M136,61 C148,61 148,80 136,80" stroke="#991b1b" stroke-width="4" fill="none"/>
+          <path d="M119,26 L119,44" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <polygon points="119,48 114,40 124,40" fill="#0f172a"/>
+        `, '#fef2f2', '#fee2e2');
+
+      case 'es_cup_red_under':
+        return svgWrap(`
+          <rect x="0" y="124" width="240" height="32" fill="#e2e8f0"/>
+          <rect x="36" y="64" width="168" height="12" rx="4" fill="#92400e"/>
+          <rect x="48" y="76" width="10" height="58" fill="#78350f"/>
+          <rect x="182" y="76" width="10" height="58" fill="#78350f"/>
+          <!-- Red cup UNDER table -->
+          <rect x="102" y="94" width="32" height="30" rx="5" fill="#ef4444" stroke="#991b1b" stroke-width="2"/>
+          <path d="M134,101 C144,101 144,118 134,118" stroke="#991b1b" stroke-width="3.5" fill="none"/>
+          <path d="M166,108 L150,108" stroke="#0f172a" stroke-width="2.5" stroke-linecap="round"/>
+          <polygon points="146,108 154,103 154,113" fill="#0f172a"/>
+        `, '#fff7ed', '#ffedd5');
+
+      case 'es_juice_on':
+        return svgWrap(`
+          <rect x="0" y="122" width="240" height="34" fill="#e2e8f0"/>
+          <rect x="36" y="88" width="168" height="12" rx="4" fill="#92400e"/>
+          <rect x="48" y="100" width="10" height="34" fill="#78350f"/>
+          <rect x="182" y="100" width="10" height="34" fill="#78350f"/>
+          <!-- Orange juice glass ON table -->
+          <path d="M104,44 L136,44 L131,88 L109,88 Z" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+          <path d="M106,56 L134,56 L130,86 L110,86 Z" fill="#f97316"/>
+          <circle cx="136" cy="44" r="8" fill="#fb923c" stroke="#ea580c" stroke-width="1.5"/>
+        `, '#fefce8', '#fef08a');
+
+      case 'es_cups_blue_on':
+        return svgWrap(`
+          <rect x="0" y="122" width="240" height="34" fill="#e2e8f0"/>
+          <rect x="36" y="88" width="168" height="12" rx="4" fill="#92400e"/>
+          <rect x="48" y="100" width="10" height="34" fill="#78350f"/>
+          <rect x="182" y="100" width="10" height="34" fill="#78350f"/>
+          <rect x="74" y="56" width="30" height="32" rx="5" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+          <path d="M104,63 C114,63 114,79 104,79" stroke="#1e3a8a" stroke-width="3.5" fill="none"/>
+          <rect x="132" y="56" width="30" height="32" rx="5" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2"/>
+          <path d="M162,63 C172,63 172,79 162,79" stroke="#1e3a8a" stroke-width="3.5" fill="none"/>
+          <rect x="12" y="12" width="38" height="22" rx="11" fill="#ffffff" opacity="0.9"/>
+          <text x="31" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">2×</text>
+        `, '#eff6ff', '#dbeafe');
+
+      // --- ENGLISH DRILL 1 (Reading/Writing/Coffee) ---
+      case 'en_man_read_green':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          ${drawPerson(116, 72, { style: 'man', shirt: '#475569', hair: '#1e293b' })}
+          <path d="M98,66 L116,72 L134,66 L134,92 L116,98 L98,92 Z" fill="#16a34a" stroke="#14532d" stroke-width="2"/>
+          <line x1="116" y1="72" x2="116" y2="98" stroke="#ffffff" stroke-width="2"/>
+        `, '#ecfdf5', '#d1fae5');
+
+      case 'en_woman_read_green':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          ${drawPerson(116, 72, { style: 'woman', shirt: '#9333ea', hair: '#451a03' })}
+          <path d="M98,66 L116,72 L134,66 L134,92 L116,98 L98,92 Z" fill="#16a34a" stroke="#14532d" stroke-width="2"/>
+          <line x1="116" y1="72" x2="116" y2="98" stroke="#ffffff" stroke-width="2"/>
+        `, '#f3e8ff', '#e9d5ff');
+
+      case 'en_women_coffee':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="30" y="104" width="180" height="10" rx="4" fill="#92400e"/>
+          ${drawPerson(82, 74, { style: 'woman', shirt: '#ec4899', hair: '#451a03', scale: 0.92 })}
+          ${drawPerson(156, 74, { style: 'woman', shirt: '#0ea5e9', hair: '#1e293b', scale: 0.92 })}
+          <rect x="106" y="88" width="14" height="16" rx="2" fill="#78350f"/>
+          <rect x="128" y="88" width="14" height="16" rx="2" fill="#78350f"/>
+        `, '#fef3c7', '#fde68a');
+
+      case 'en_woman_write':
+        return svgWrap(`
+          <rect x="0" y="114" width="240" height="42" fill="#e2e8f0"/>
+          <rect x="36" y="102" width="168" height="12" rx="4" fill="#b45309"/>
+          ${drawPerson(106, 72, { style: 'woman', shirt: '#9333ea', hair: '#451a03' })}
+          <rect x="126" y="86" width="38" height="16" rx="2" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="152" y1="74" x2="140" y2="92" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+        `, '#e0f2fe', '#bae6fd');
+
+      // --- ENGLISH DRILL 2 (Phrasal Verbs: Putting on vs Taking off) ---
+      case 'en_girl_hat_on':
+        return svgWrap(`
+          <rect x="0" y="118" width="240" height="38" fill="#e2e8f0"/>
+          ${drawPerson(118, 84, { style: 'girl', shirt: '#ec4899', hair: '#451a03' })}
+          <!-- Red hat moving DOWN onto head -->
+          <ellipse cx="118" cy="40" rx="24" ry="5" fill="#ef4444"/>
+          <path d="M102,40 Q118,20 134,40 Z" fill="#dc2626"/>
+          <path d="M164,26 L164,52" stroke="#16a34a" stroke-width="3.5" stroke-linecap="round"/>
+          <polygon points="164,58 157,46 171,46" fill="#16a34a"/>
+          <text x="176" y="46" font-size="12" font-weight="700" fill="#166534">ON</text>
+        `, '#dcfce7', '#bbf7d0');
+
+      case 'en_girl_hat_off':
+        return svgWrap(`
+          <rect x="0" y="118" width="240" height="38" fill="#e2e8f0"/>
+          ${drawPerson(118, 88, { style: 'girl', shirt: '#ec4899', hair: '#451a03' })}
+          <!-- Red hat lifting UP off head -->
+          <ellipse cx="118" cy="30" rx="24" ry="5" fill="#ef4444"/>
+          <path d="M102,30 Q118,10 134,30 Z" fill="#dc2626"/>
+          <path d="M164,56 L164,28" stroke="#ea580c" stroke-width="3.5" stroke-linecap="round"/>
+          <polygon points="164,22 157,34 171,34" fill="#ea580c"/>
+          <text x="176" y="45" font-size="12" font-weight="700" fill="#9a3412">OFF</text>
+        `, '#ffedd5', '#fed7aa');
+
+      case 'en_boy_jacket_on':
+        return svgWrap(`
+          <rect x="0" y="118" width="240" height="38" fill="#e2e8f0"/>
+          ${drawPerson(118, 82, { style: 'boy', shirt: '#2563eb', hair: '#1e293b' })}
+          <path d="M92,76 L104,76 L104,108 L92,108 Z M132,76 L144,76 L144,108 L132,108 Z" fill="#1d4ed8" rx="4"/>
+          <path d="M164,62 L148,74" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/>
+          <polygon points="144,77 154,76 149,68" fill="#16a34a"/>
+        `, '#dbeafe', '#bfdbfe');
+
+      case 'en_girl_umbrella':
+        return svgWrap(`
+          <rect x="0" y="118" width="240" height="38" fill="#e2e8f0"/>
+          ${drawPerson(108, 84, { style: 'girl', shirt: '#ec4899', hair: '#451a03' })}
+          <line x1="146" y1="36" x2="146" y2="96" stroke="#334155" stroke-width="3.5"/>
+          <path d="M110,44 Q146,10 182,44 Z" fill="#ef4444" stroke="#991b1b" stroke-width="2"/>
+        `, '#f1f5f9', '#cbd5e1');
+
+      // --- GERMAN DRILL 1 (Accusative Motion `in den Park` vs Dative Static `in dem Park`) ---
+      case 'de_man_into_park':
+        return svgWrap(`
+          <rect x="0" y="106" width="110" height="50" fill="#cbd5e1"/>
+          <rect x="110" y="106" width="130" height="50" fill="#4ade80"/>
+          <!-- Park Gate -->
+          <rect x="116" y="54" width="8" height="60" fill="#475569"/>
+          <rect x="176" y="54" width="8" height="60" fill="#475569"/>
+          <path d="M114,56 Q150,24 186,56" stroke="#475569" stroke-width="6" fill="none"/>
+          <circle cx="208" cy="70" r="22" fill="#16a34a"/>
+          <rect x="204" y="88" width="7" height="24" fill="#78350f"/>
+          ${drawPerson(66, 86, { style: 'man', shirt: '#2563eb', hair: '#1e293b', pose: 'walk', scale: 0.92 })}
+          <!-- Motion Arrow INTO Park (Accusative) -->
+          <path d="M88,82 L144,82" stroke="#dc2626" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="154,82 140,74 140,90" fill="#dc2626"/>
+          <rect x="12" y="12" width="70" height="22" rx="11" fill="#ffffff" opacity="0.92"/>
+          <text x="47" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">→ Wohin?</text>
+        `, '#dbeafe', '#e0f2fe');
+
+      case 'de_man_in_park':
+        return svgWrap(`
+          <rect x="0" y="104" width="240" height="52" fill="#4ade80"/>
+          <circle cx="44" cy="66" r="24" fill="#16a34a"/>
+          <rect x="40" y="86" width="8" height="24" fill="#78350f"/>
+          <circle cx="198" cy="64" r="26" fill="#15803d"/>
+          <rect x="194" y="86" width="8" height="24" fill="#78350f"/>
+          <!-- Park Bench -->
+          <rect x="86" y="96" width="68" height="10" rx="3" fill="#92400e"/>
+          <rect x="94" y="106" width="7" height="18" fill="#451a03"/>
+          <rect x="140" y="106" width="7" height="18" fill="#451a03"/>
+          ${drawPerson(118, 84, { style: 'man', shirt: '#2563eb', hair: '#1e293b', pose: 'sit', scale: 0.9 })}
+          <!-- Static Location Pin (Dative) -->
+          <rect x="12" y="12" width="56" height="22" rx="11" fill="#ffffff" opacity="0.92"/>
+          <text x="40" y="27" text-anchor="middle" font-size="12" font-weight="700" fill="#7c3aed">● Wo?</text>
+        `, '#dcfce7', '#bbf7d0');
+
+      case 'de_woman_into_park':
+        return svgWrap(`
+          <rect x="0" y="106" width="110" height="50" fill="#cbd5e1"/>
+          <rect x="110" y="106" width="130" height="50" fill="#4ade80"/>
+          <rect x="116" y="54" width="8" height="60" fill="#475569"/>
+          <rect x="176" y="54" width="8" height="60" fill="#475569"/>
+          <path d="M114,56 Q150,24 186,56" stroke="#475569" stroke-width="6" fill="none"/>
+          ${drawPerson(66, 86, { style: 'woman', shirt: '#ec4899', hair: '#451a03', pose: 'walk', scale: 0.92 })}
+          <path d="M88,82 L144,82" stroke="#dc2626" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="154,82 140,74 140,90" fill="#dc2626"/>
+        `, '#fce7f3', '#fbcfe8');
+
+      case 'de_kids_in_park':
+        return svgWrap(`
+          <rect x="0" y="104" width="240" height="52" fill="#4ade80"/>
+          <circle cx="196" cy="64" r="24" fill="#16a34a"/>
+          <rect x="192" y="84" width="8" height="24" fill="#78350f"/>
+          ${drawPerson(76, 86, { style: 'child', shirt: '#f59e0b', hair: '#451a03', scale: 0.84 })}
+          ${drawPerson(146, 86, { style: 'girl', shirt: '#10b981', hair: '#1e293b', scale: 0.84 })}
+          <circle cx="112" cy="84" r="10" fill="#ef4444"/>
+        `, '#dcfce7', '#bbf7d0');
+
+      // --- GERMAN DRILL 2 (Das Kind / Die Frau / Der Mann) ---
+      case 'de_child_green_apple':
+        return svgWrap(`
+          <rect x="0" y="116" width="240" height="40" fill="#e2e8f0"/>
+          ${drawPerson(112, 82, { style: 'child', shirt: '#14b8a6', hair: '#78350f', scale: 0.86 })}
+          ${drawApple(144, 78, '#22c55e', 11)}
+        `, '#dcfce7', '#bbf7d0');
+
+      case 'de_child_milk':
+        return svgWrap(`
+          <rect x="0" y="116" width="240" height="40" fill="#e2e8f0"/>
+          ${drawPerson(112, 82, { style: 'child', shirt: '#14b8a6', hair: '#78350f', scale: 0.86 })}
+          ${drawGlassWater(146, 78, '#ffffff')}
+        `, '#f1f5f9', '#e2e8f0');
+
+      case 'de_woman_red_apple':
+        return svgWrap(`
+          <rect x="0" y="116" width="240" height="40" fill="#e2e8f0"/>
+          ${drawPerson(112, 74, { style: 'woman', shirt: '#9333ea', hair: '#451a03' })}
+          ${drawApple(146, 72, '#ef4444', 11)}
+        `, '#fee2e2', '#fecaca');
+
+      case 'de_man_bread':
+        return svgWrap(`
+          <rect x="0" y="116" width="240" height="40" fill="#e2e8f0"/>
+          ${drawPerson(102, 74, { style: 'man', shirt: '#3b82f6', hair: '#1e293b' })}
+          <ellipse cx="152" cy="86" rx="24" ry="12" fill="#d97706" stroke="#92400e" stroke-width="2"/>
+          <path d="M140,81 L145,90 M152,80 L157,90 M164,81 L168,89" stroke="#fef3c7" stroke-width="2"/>
+        `, '#fef3c7', '#fde68a');
+
+      // --- CAMERA IMMERSION CONTRAST SCENES ---
+      case 'cam_kitchen_live':
+        return svgWrap(`
+          <rect x="0" y="102" width="240" height="54" fill="#cbd5e1"/>
+          <rect x="18" y="88" width="84" height="14" rx="4" fill="#d97706"/>
+          ${drawApple(62, 76, '#ef4444', 12)}
+          <rect x="122" y="64" width="32" height="38" rx="5" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
+          <path d="M154,72 C164,72 164,90 154,90" stroke="#64748b" stroke-width="4" fill="none"/>
+          <ellipse cx="198" cy="90" rx="26" ry="11" fill="#b45309"/>
+        `, '#f8fafc', '#e2e8f0');
+
+      case 'cam_kitchen_green':
+        return svgWrap(`
+          <rect x="0" y="102" width="240" height="54" fill="#cbd5e1"/>
+          <rect x="18" y="88" width="84" height="14" rx="4" fill="#d97706"/>
+          ${drawApple(62, 76, '#22c55e', 12)}
+          <rect x="122" y="64" width="32" height="38" rx="5" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+          <path d="M154,72 C164,72 164,90 154,90" stroke="#1e3a8a" stroke-width="4" fill="none"/>
+        `, '#dcfce7', '#bbf7d0');
+
+      case 'cam_kitchen_under':
+        return svgWrap(`
+          <rect x="0" y="122" width="240" height="34" fill="#cbd5e1"/>
+          <rect x="26" y="72" width="188" height="12" rx="4" fill="#92400e"/>
+          <rect x="38" y="84" width="10" height="44" fill="#78350f"/>
+          <rect x="192" y="84" width="10" height="44" fill="#78350f"/>
+          ${drawApple(118, 108, '#ef4444', 12)}
+        `, '#fef2f2', '#fee2e2');
+
+      case 'cam_kitchen_two':
+        return svgWrap(`
+          <rect x="0" y="102" width="240" height="54" fill="#cbd5e1"/>
+          ${drawApple(82, 86, '#ef4444', 12)}
+          ${drawApple(118, 86, '#ef4444', 12)}
+          <rect x="150" y="66" width="30" height="36" rx="5" fill="#ffffff" stroke="#64748b" stroke-width="2"/>
+        `, '#fef9c3', '#fde68a');
+
+      case 'cam_cafe_live':
+        return svgWrap(`
+          <rect x="0" y="96" width="240" height="60" fill="#a16207"/>
+          <ellipse cx="82" cy="96" rx="38" ry="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+          <path d="M56,92 Q82,66 108,92 Q82,102 56,92 Z" fill="#f59e0b" stroke="#b45309" stroke-width="2"/>
+          <rect x="140" y="70" width="28" height="28" rx="4" fill="#ffffff" stroke="#475569" stroke-width="2"/>
+          <ellipse cx="154" cy="73" rx="11" ry="3.5" fill="#451a03"/>
+          <rect x="182" y="86" width="40" height="14" rx="2" fill="#2563eb"/>
+        `, '#fef3c7', '#fde68a');
+
+      case 'cam_cafe_tea':
+        return svgWrap(`
+          <rect x="0" y="96" width="240" height="60" fill="#a16207"/>
+          ${drawGlassWater(92, 84, '#38bdf8')}
+          ${drawGlassWater(146, 84, '#38bdf8')}
+        `, '#e0f2fe', '#bae6fd');
+
+      case 'cam_cafe_empty':
+        return svgWrap(`
+          <rect x="0" y="96" width="240" height="60" fill="#a16207"/>
+          <ellipse cx="120" cy="94" rx="42" ry="12" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+        `, '#f1f5f9', '#e2e8f0');
+
+      case 'cam_cafe_cake':
+        return svgWrap(`
+          <rect x="0" y="96" width="240" height="60" fill="#a16207"/>
+          <polygon points="84,96 154,96 144,64 94,76" fill="#ec4899" stroke="#9d174d" stroke-width="2"/>
+          <circle cx="118" cy="64" r="6" fill="#ef4444"/>
+        `, '#fce7f3', '#fbcfe8');
+
+      case 'cam_desk_live':
+        return svgWrap(`
+          <rect x="0" y="104" width="240" height="52" fill="#d6d3d1"/>
+          <!-- Laptop -->
+          <rect x="84" y="54" width="76" height="48" rx="5" fill="#1e293b"/>
+          <rect x="90" y="60" width="64" height="36" rx="2" fill="#38bdf8"/>
+          <polygon points="74,102 170,102 180,112 64,112" fill="#64748b"/>
+          <!-- Blue notebook left -->
+          <rect x="20" y="86" width="46" height="24" rx="3" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+          <line x1="26" y1="82" x2="58" y2="82" stroke="#facc15" stroke-width="4" stroke-linecap="round"/>
+          <!-- Plant right -->
+          <rect x="192" y="86" width="22" height="24" rx="3" fill="#c2410c"/>
+          <circle cx="203" cy="74" r="14" fill="#16a34a"/>
+        `, '#eff6ff', '#dbeafe');
+
+      case 'cam_desk_closed':
+        return svgWrap(`
+          <rect x="0" y="104" width="240" height="52" fill="#d6d3d1"/>
+          <rect x="74" y="94" width="92" height="12" rx="3" fill="#475569"/>
+          <rect x="182" y="84" width="34" height="22" rx="3" fill="#ef4444"/>
+        `, '#f1f5f9', '#e2e8f0');
+
+      case 'cam_desk_books':
+        return svgWrap(`
+          <rect x="0" y="104" width="240" height="52" fill="#d6d3d1"/>
+          <rect x="72" y="92" width="96" height="16" rx="3" fill="#2563eb"/>
+          <rect x="78" y="76" width="84" height="16" rx="3" fill="#16a34a"/>
+          <rect x="84" y="60" width="72" height="16" rx="3" fill="#f59e0b"/>
+        `, '#fefce8', '#fef08a');
+
+      case 'cam_desk_plant':
+        return svgWrap(`
+          <rect x="0" y="104" width="240" height="52" fill="#d6d3d1"/>
+          <rect x="104" y="82" width="32" height="30" rx="4" fill="#c2410c"/>
+          <circle cx="120" cy="64" r="22" fill="#16a34a"/>
+          <circle cx="104" cy="74" r="14" fill="#22c55e"/>
+          <circle cx="136" cy="74" r="14" fill="#22c55e"/>
+        `, '#dcfce7', '#bbf7d0');
+
+      default:
+        return svgWrap(`<circle cx="120" cy="78" r="32" fill="#3b82f6"/>`, '#e2e8f0', '#cbd5e1');
+    }
+  }
+
+  // Camera Viewfinder High-Detail Scene SVG (360 x 210)
+  function renderCameraViewfinderSVG(camId, scanned) {
+    let scene = '';
+    let boxes = [];
+
+    if (camId === 'kitchen') {
+      scene = `
+        <rect width="360" height="210" fill="#e2e8f0"/>
+        <rect x="0" y="0" width="360" height="118" fill="#f1f5f9"/>
+        <!-- Tile lines -->
+        <path d="M0,40 H360 M0,80 H360 M60,0 V118 M120,0 V118 M180,0 V118 M240,0 V118 M300,0 V118" stroke="#cbd5e1" stroke-width="1"/>
+        <!-- Countertop -->
+        <rect x="0" y="118" width="360" height="92" fill="#cbd5e1"/>
+        <rect x="0" y="118" width="360" height="8" fill="#94a3b8"/>
+        <!-- Baguette left -->
+        <ellipse cx="64" cy="156" rx="44" ry="15" transform="rotate(-12 64 156)" fill="#d97706" stroke="#92400e" stroke-width="2"/>
+        <path d="M44,154 L52,162 M62,150 L70,158 M80,147 L88,155" stroke="#fef3c7" stroke-width="2"/>
+        <!-- Cutting board + Red Apple center -->
+        <rect x="118" y="138" width="96" height="26" rx="6" fill="#b45309"/>
+        ${drawApple(166, 124, '#ef4444', 18)}
+        <!-- White Mug right -->
+        <rect x="242" y="102" width="44" height="54" rx="7" fill="#ffffff" stroke="#475569" stroke-width="2.5"/>
+        <path d="M286,114 C302,114 302,144 286,144" stroke="#475569" stroke-width="5" fill="none"/>
+        <path d="M256,88 Q260,78 256,70 M270,88 Q274,78 270,70" stroke="#64748b" stroke-width="2" fill="none" stroke-linecap="round"/>
+      `;
+      boxes = [
+        { x: 14, y: 126, w: 98, h: 52, label: 'bread 0.94', color: '#f59e0b' },
+        { x: 138, y: 94, w: 58, h: 58, label: 'apple (red) 0.98', color: '#ef4444' },
+        { x: 234, y: 94, w: 72, h: 68, label: 'mug (white) 0.96', color: '#2563eb' }
+      ];
+    } else if (camId === 'cafe') {
+      scene = `
+        <rect width="360" height="210" fill="#fef3c7"/>
+        <rect x="0" y="0" width="360" height="96" fill="#78350f" opacity="0.18"/>
+        <!-- Bistro Table -->
+        <ellipse cx="180" cy="176" rx="190" ry="74" fill="#92400e"/>
+        <ellipse cx="180" cy="170" rx="184" ry="68" fill="#b45309"/>
+        <!-- Plate & Croissant -->
+        <ellipse cx="108" cy="152" rx="56" ry="20" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+        <path d="M68,148 Q108,108 148,148 Q108,164 68,148 Z" fill="#f59e0b" stroke="#92400e" stroke-width="2"/>
+        <!-- Espresso Cup -->
+        <ellipse cx="210" cy="158" rx="30" ry="10" fill="#ffffff"/>
+        <rect x="190" y="116" width="38" height="38" rx="6" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+        <ellipse cx="209" cy="120" rx="15" ry="5" fill="#451a03"/>
+        <path d="M228,125 C240,125 240,144 228,144" stroke="#334155" stroke-width="4" fill="none"/>
+        <!-- Blue Book -->
+        <polygon points="260,128 332,122 346,162 272,168" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+        <line x1="296" y1="125" x2="309" y2="165" stroke="#ffffff" stroke-width="2"/>
+      `;
+      boxes = [
+        { x: 52, y: 112, w: 110, h: 62, label: 'croissant 0.97', color: '#f59e0b' },
+        { x: 178, y: 108, w: 66, h: 60, label: 'espresso 0.95', color: '#10b981' },
+        { x: 256, y: 116, w: 94, h: 58, label: 'book (blue) 0.93', color: '#3b82f6' }
+      ];
+    } else {
+      scene = `
+        <rect width="360" height="210" fill="#e0f2fe"/>
+        <rect x="0" y="128" width="360" height="82" fill="#d6d3d1"/>
+        <rect x="0" y="128" width="360" height="8" fill="#a8a29e"/>
+        <!-- Blue Notebook + Yellow Pencil -->
+        <rect x="24" y="144" width="76" height="38" rx="4" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+        <line x1="34" y1="138" x2="90" y2="138" stroke="#facc15" stroke-width="6" stroke-linecap="round"/>
+        <!-- Laptop center -->
+        <rect x="122" y="64" width="118" height="76" rx="7" fill="#1e293b"/>
+        <rect x="130" y="72" width="102" height="60" rx="3" fill="#38bdf8"/>
+        <polygon points="108,140 254,140 268,158 94,158" fill="#64748b"/>
+        <!-- Potted Plant right -->
+        <rect x="284" y="126" width="42" height="44" rx="5" fill="#c2410c"/>
+        <circle cx="305" cy="102" r="24" fill="#16a34a"/>
+        <circle cx="288" cy="114" r="14" fill="#22c55e"/>
+        <circle cx="322" cy="114" r="14" fill="#22c55e"/>
+      `;
+      boxes = [
+        { x: 18, y: 128, w: 88, h: 58, label: 'notebook 0.95', color: '#2563eb' },
+        { x: 94, y: 58, w: 174, h: 104, label: 'laptop 0.99', color: '#0ea5e9' },
+        { x: 270, y: 74, w: 72, h: 100, label: 'plant 0.96', color: '#16a34a' }
+      ];
+    }
+
+    const overlayBoxes = scanned ? boxes.map(b => `
+      <g>
+        <rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="6" fill="${b.color}" fill-opacity="0.14" stroke="${b.color}" stroke-width="2.5"/>
+        <rect x="${b.x}" y="${Math.max(4, b.y - 22)}" width="${Math.min(148, b.label.length * 7.8 + 14)}" height="20" rx="5" fill="${b.color}"/>
+        <text x="${b.x + 7}" y="${Math.max(18, b.y - 8)}" font-size="12" font-weight="700" fill="#ffffff">${b.label}</text>
+      </g>
+    `).join('') : '';
+
+    return `<svg viewBox="0 0 360 210" class="w-full h-auto block rounded-xl" role="img" aria-label="Simulated Camera Viewfinder">
+      ${scene}
+      ${overlayBoxes}
+      <!-- Viewfinder Reticle Corners -->
+      <path d="M14,28 V14 H28 M332,14 H346 V28 M14,182 V196 H28 M332,196 H346 V182" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.85" fill="none"/>
+    </svg>`;
+  }
+
+  // Roleplay Scenario Illustration Banner (360 x 116) that visually progresses with sceneStep (0, 1, 2)
+  function renderRoleplaySceneSVG(lang, step) {
+    const palettes = {
+      fr: { sky: '#dbeafe', awning: '#dc2626', accent: '#f59e0b', title: 'Boulangerie' },
+      it: { sky: '#fef3c7', awning: '#16a34a', accent: '#ef4444', title: 'Trattoria' },
+      es: { sky: '#ffedd5', awning: '#ea580c', accent: '#2563eb', title: 'Estación / Café' },
+      en: { sky: '#e0e7ff', awning: '#0f766e', accent: '#f59e0b', title: 'Coffee Shop' },
+      de: { sky: '#fef9c3', awning: '#2563eb', accent: '#d97706', title: 'Kiez-Bäckerei' }
+    };
+    const p = palettes[lang] || palettes.fr;
+    const itemServed = step >= 1
+      ? `<rect x="164" y="70" width="22" height="22" rx="4" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+         <ellipse cx="206" cy="84" rx="18" ry="8" fill="#d97706" stroke="#92400e" stroke-width="1.8"/>`
+      : '';
+    const checkBadge = step >= 2
+      ? `<circle cx="318" cy="34" r="16" fill="#16a34a"/>
+         <path d="M311,34 L316,39 L326,28" stroke="#ffffff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+      : '';
+
+    return `<svg viewBox="0 0 360 116" class="w-full h-auto block rounded-xl" role="img" aria-label="Roleplay Visual Scene">
+      <rect width="360" height="116" rx="12" fill="${p.sky}"/>
+      <!-- Awning -->
+      <path d="M0,0 H360 V26 Q330,36 300,26 Q270,36 240,26 Q210,36 180,26 Q150,36 120,26 Q90,36 60,26 Q30,36 0,26 Z" fill="${p.awning}"/>
+      <!-- Shopkeeper -->
+      ${drawPerson(118, 72, { style: 'woman', shirt: p.accent, hair: '#451a03', scale: 0.78 })}
+      <!-- Learner avatar moves closer at step >= 1 -->
+      ${drawPerson(step >= 1 ? 256 : 284, 74, { style: 'boy', shirt: '#3b82f6', hair: '#1e293b', scale: 0.78 })}
+      <!-- Counter -->
+      <rect x="44" y="90" width="272" height="26" rx="6" fill="#92400e"/>
+      <rect x="44" y="88" width="272" height="6" rx="3" fill="#b45309"/>
+      ${itemServed}
+      ${checkBadge}
+      <rect x="12" y="8" width="112" height="22" rx="11" fill="#ffffff" opacity="0.92"/>
+      <text x="68" y="23" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Scene ${step + 1} / 3</text>
+    </svg>`;
+  }
+
+  // =========================================================================
+  // 3. TAB 1 — 2x2 IMMERSION GRID CURRICULUM (2 Drills × 5 Languages = 10)
+  // =========================================================================
+  const GRID_DRILLS = {
+    fr: [
+      {
+        id: 'fr_d1',
+        title: 'Drill 1 · Subject & Plural Verb',
+        axis: 'verb_number',
+        concept: 'eat_apple',
+        fsrs: 'FSRS Stability 4.6d · A1',
+        prompt: 'Les filles mangent une pomme rouge.',
+        highlightToken: 'Les filles mangent',
+        hint2Target: 'La fille mange (1) · Les filles mangent (2+)',
+        l1Gloss: 'The girls are eating a red apple.',
+        targetCardId: 'b',
+        repairMicroHint: 'Regarde le nombre : « la fille mange » (1) vs « les filles mangent » (2).',
+        cards: [
+          { id: 'a', scene: 'fr_girl_1_apple', sentence: 'La fille mange une pomme rouge.' },
+          { id: 'b', scene: 'fr_girls_2_apple', sentence: 'Les filles mangent une pomme rouge.' },
+          { id: 'c', scene: 'fr_boy_1_water', sentence: 'Le garçon boit de l’eau.' },
+          { id: 'd', scene: 'fr_boys_2_green_apple', sentence: 'Les garçons mangent une pomme verte.' }
+        ]
+      },
+      {
+        id: 'fr_d2',
+        title: 'Drill 2 · Gender, Color & Preposition',
+        axis: 'gender_preposition',
+        concept: 'shirt_bed',
+        fsrs: 'FSRS Stability 2.9d · A1+',
+        prompt: 'La chemise blanche est sur le lit.',
+        highlightToken: 'La chemise blanche · sur',
+        hint2Target: 'sur le lit (↑) · sous le lit (↓) · une chemise blanche (fém.)',
+        l1Gloss: 'The white shirt is on the bed.',
+        targetCardId: 'a',
+        repairMicroHint: 'Attention au genre et à la position : « sur » (dessus) vs « sous » (dessous).',
+        cards: [
+          { id: 'a', scene: 'fr_shirt_white_on_bed', sentence: 'La chemise blanche est sur le lit.' },
+          { id: 'b', scene: 'fr_hat_black_on_bed', sentence: 'Le chapeau noir est sur le lit.' },
+          { id: 'c', scene: 'fr_shirt_blue_under_bed', sentence: 'La chemise bleue est sous le lit.' },
+          { id: 'd', scene: 'fr_shirts_white_on_chair', sentence: 'Les chemises blanches sont sur la chaise.' }
+        ]
+      }
+    ],
+    it: [
+      {
+        id: 'it_d1',
+        title: 'Drill 1 · Plural Subject & Verb',
+        axis: 'verb_number',
+        concept: 'drink_water',
+        fsrs: 'FSRS Stability 3.8d · A1',
+        prompt: 'I ragazzi bevono l’acqua fredda.',
+        highlightToken: 'I ragazzi bevono',
+        hint2Target: 'Il ragazzo beve (1) · I ragazzi bevono (2+)',
+        l1Gloss: 'The boys are drinking cold water.',
+        targetCardId: 'b',
+        repairMicroHint: 'Osserva il plurale: « il ragazzo beve » (1) vs « i ragazzi bevono » (2).',
+        cards: [
+          { id: 'a', scene: 'it_boy_1_water', sentence: 'Il ragazzo beve l’acqua fredda.' },
+          { id: 'b', scene: 'it_boys_2_water', sentence: 'I ragazzi bevono l’acqua fredda.' },
+          { id: 'c', scene: 'it_girl_1_apple', sentence: 'La ragazza mangia la mela rossa.' },
+          { id: 'd', scene: 'it_girls_2_bread', sentence: 'Le ragazze mangiano il pane.' }
+        ]
+      },
+      {
+        id: 'it_d2',
+        title: 'Drill 2 · Geminate Contrast (palla / pala)',
+        axis: 'geminate_lexical',
+        concept: 'ball_shovel',
+        fsrs: 'FSRS Stability 2.1d · A2',
+        prompt: 'Il bambino lancia la palla rossa.',
+        highlightToken: 'la palla rossa',
+        hint2Target: 'palla (doppia L · ⚽) vs pala (singola L · ⛏️)',
+        l1Gloss: 'The boy is throwing the red ball.',
+        targetCardId: 'a',
+        repairMicroHint: 'Ascolta la doppia consonante: « la palla » (lunga) ≠ « la pala » (breve).',
+        cards: [
+          { id: 'a', scene: 'it_boy_ball_red', sentence: 'Il bambino lancia la palla rossa.' },
+          { id: 'b', scene: 'it_boy_shovel_red', sentence: 'Il bambino tiene la pala rossa.' },
+          { id: 'c', scene: 'it_girl_ball_blue', sentence: 'La bambina lancia la palla blu.' },
+          { id: 'd', scene: 'it_kids_ball_yellow', sentence: 'I bambini giocano con la palla gialla.' }
+        ]
+      }
+    ],
+    es: [
+      {
+        id: 'es_d1',
+        title: 'Drill 1 · Trill /r/ & Action Verb',
+        axis: 'trill_action',
+        concept: 'dog_park',
+        fsrs: 'FSRS Stability 5.1d · A1',
+        prompt: 'El perro marrón corre en el parque.',
+        highlightToken: 'perro · corre',
+        hint2Target: 'corre (movimiento) · duerme (descanso) · el perro (1)',
+        l1Gloss: 'The brown dog is running in the park.',
+        targetCardId: 'a',
+        repairMicroHint: 'Fíjate en la acción y el número: « el perro corre » (uno, en movimiento).',
+        cards: [
+          { id: 'a', scene: 'es_dog_brown_run', sentence: 'El perro marrón corre en el parque.' },
+          { id: 'b', scene: 'es_dog_brown_sleep', sentence: 'El perro marrón duerme en el parque.' },
+          { id: 'c', scene: 'es_dogs_white_run', sentence: 'Los perros blancos corren en el parque.' },
+          { id: 'd', scene: 'es_cat_black_walk', sentence: 'El gato negro camina en el parque.' }
+        ]
+      },
+      {
+        id: 'es_d2',
+        title: 'Drill 2 · Estar + Spatial Preposition',
+        axis: 'preposition_estar',
+        concept: 'cup_table',
+        fsrs: 'FSRS Stability 3.4d · A1+',
+        prompt: 'La taza roja está sobre la mesa.',
+        highlightToken: 'está sobre',
+        hint2Target: 'sobre la mesa (↑) · debajo de la mesa (↓)',
+        l1Gloss: 'The red cup is on the table.',
+        targetCardId: 'a',
+        repairMicroHint: 'Compara la posición: « sobre » (arriba) vs « debajo de » (abajo).',
+        cards: [
+          { id: 'a', scene: 'es_cup_red_on', sentence: 'La taza roja está sobre la mesa.' },
+          { id: 'b', scene: 'es_cup_red_under', sentence: 'La taza roja está debajo de la mesa.' },
+          { id: 'c', scene: 'es_juice_on', sentence: 'El vaso de zumo está sobre la mesa.', mxSentence: 'El vaso de jugo está sobre la mesa.' },
+          { id: 'd', scene: 'es_cups_blue_on', sentence: 'Las tazas azules están sobre la mesa.' }
+        ]
+      }
+    ],
+    en: [
+      {
+        id: 'en_d1',
+        title: 'Drill 1 · Present Progressive & Subject',
+        axis: 'aspect_subject',
+        concept: 'read_book',
+        fsrs: 'FSRS Stability 5.4d · A1',
+        prompt: 'The woman is reading a green book.',
+        highlightToken: 'The woman is reading',
+        hint2Target: 'is reading (📖) · is writing (✏️) · woman (1) vs women (2+)',
+        l1Gloss: 'Target sentence in English (Progressive aspect + subject contrast).',
+        targetCardId: 'b',
+        repairMicroHint: 'Check both subject and verb: "The woman is reading" (one woman, book).',
+        cards: [
+          { id: 'a', scene: 'en_man_read_green', sentence: 'The man is reading a green book.' },
+          { id: 'b', scene: 'en_woman_read_green', sentence: 'The woman is reading a green book.' },
+          { id: 'c', scene: 'en_women_coffee', sentence: 'The women are drinking hot coffee.' },
+          { id: 'd', scene: 'en_woman_write', sentence: 'The woman is writing a letter.' }
+        ]
+      },
+      {
+        id: 'en_d2',
+        title: 'Drill 2 · Phrasal Verb Particle (on / off)',
+        axis: 'phrasal_verb',
+        concept: 'put_on_hat',
+        fsrs: 'FSRS Stability 2.8d · A2',
+        prompt: 'The girl is putting on a red hat.',
+        highlightToken: 'putting on',
+        hint2Target: 'putting on (↓ onto head) · taking off (↑ away from head)',
+        l1Gloss: 'Phrasal verb contrast: "putting on" vs "taking off".',
+        targetCardId: 'a',
+        repairMicroHint: 'Look at the direction arrow: "putting on" (↓) contrasts with "taking off" (↑).',
+        cards: [
+          { id: 'a', scene: 'en_girl_hat_on', sentence: 'The girl is putting on a red hat.' },
+          { id: 'b', scene: 'en_girl_hat_off', sentence: 'The girl is taking off a red hat.' },
+          { id: 'c', scene: 'en_boy_jacket_on', sentence: 'The boy is putting on a blue jacket.' },
+          { id: 'd', scene: 'en_girl_umbrella', sentence: 'The girl is holding a red umbrella.' }
+        ]
+      }
+    ],
+    de: [
+      {
+        id: 'de_d1',
+        title: 'Drill 1 · Accusative Motion vs Dative Static',
+        axis: 'case_motion',
+        concept: 'park_case',
+        fsrs: 'FSRS Stability 2.3d · A2',
+        prompt: 'Der Mann geht in den Park.',
+        highlightToken: 'geht in den Park',
+        hint2Target: 'in den Park → Bewegung (Wohin?) · in dem Park ● Ort (Wo?)',
+        l1Gloss: 'The man is walking into the park. (Accusative "den" = motion)',
+        targetCardId: 'a',
+        repairMicroHint: 'Wohin? Bewegung → « in den Park » (Akkusativ). Wo? Ort → « in dem Park » (Dativ).',
+        cards: [
+          { id: 'a', scene: 'de_man_into_park', sentence: 'Der Mann geht in den Park.' },
+          { id: 'b', scene: 'de_man_in_park', sentence: 'Der Mann sitzt in dem Park.' },
+          { id: 'c', scene: 'de_woman_into_park', sentence: 'Die Frau geht in den Park.' },
+          { id: 'd', scene: 'de_kids_in_park', sentence: 'Die Kinder spielen in dem Park.' }
+        ]
+      },
+      {
+        id: 'de_d2',
+        title: 'Drill 2 · Gender Articles (der / die / das)',
+        axis: 'gender_verb',
+        concept: 'child_apple',
+        fsrs: 'FSRS Stability 3.5d · A1',
+        prompt: 'Das Kind isst einen grünen Apfel.',
+        highlightToken: 'Das Kind isst einen grünen Apfel',
+        hint2Target: 'das Kind (Neutrum) · isst (essen) · trinkt (trinken)',
+        l1Gloss: 'The child is eating a green apple.',
+        targetCardId: 'a',
+        repairMicroHint: 'Achte auf das Subjekt und Verb: « Das Kind isst » (grüner Apfel).',
+        cards: [
+          { id: 'a', scene: 'de_child_green_apple', sentence: 'Das Kind isst einen grünen Apfel.' },
+          { id: 'b', scene: 'de_child_milk', sentence: 'Das Kind trinkt ein Glas Milch.' },
+          { id: 'c', scene: 'de_woman_red_apple', sentence: 'Die Frau isst einen roten Apfel.' },
+          { id: 'd', scene: 'de_man_bread', sentence: 'Der Mann kauft das frische Brot.' }
+        ]
+      }
+    ]
+  };
+
+  // =========================================================================
+  // 4. TAB 2 — PHONEME STUDIO ("LOCAL TRUACCENT") PER EFIGS LANGUAGE
+  // =========================================================================
+  const PHONEME_LAB = {
+    fr: [
+      {
+        id: 'fr_yu',
+        label: '/y/ vs /u/ (tu / tout)',
+        sentence: 'Tu bois tout le jus.',
+        ipa: '/ty bwa tu lə ʒy/',
+        metricTitle: 'F2 Formant & Lip Rounding Contrast (Hz)',
+        metricUnit: 'Hz',
+        targetMetric: 1920,
+        nativeVal: 1860,
+        mistakeVal: 980,
+        nativeRatioLabel: '/y/ F2: 1,860 Hz (Target ≥ 1,750 Hz)',
+        mistakeRatioLabel: 'Detected /u/ F2: 980 Hz (Too far back)',
+        cueMistake: 'Round your lips tightly as if saying "oo", then push your tongue tip forward to "ee" for /y/ in "tu" and "jus".',
+        cueNative: 'Clean front-rounded /y/ vs back /u/ separation! Both "tu" and "jus" held crisp F2 elevation.',
+        phonemes: [
+          { sym: 't', word: 'Tu', play: 'tu', nativeGop: 95, mistakeGop: 92, detMistake: 't', note: 'Unaspirated French dental /t/.' },
+          { sym: 'y', word: 'Tu', play: 'tu', nativeGop: 91, mistakeGop: 44, detMistake: 'u', note: 'Front rounded /y/ — often replaced by English /u/ ("too").' },
+          { sym: 'b', word: 'bois', play: 'bois', nativeGop: 96, mistakeGop: 94, detMistake: 'b', note: 'Voiced bilabial stop.' },
+          { sym: 'wa', word: 'bois', play: 'bois', nativeGop: 93, mistakeGop: 88, detMistake: 'wa', note: 'Crisp glide /wa/.' },
+          { sym: 't', word: 'tout', play: 'tout', nativeGop: 94, mistakeGop: 91, detMistake: 't', note: 'Clean release.' },
+          { sym: 'u', word: 'tout', play: 'tout', nativeGop: 92, mistakeGop: 89, detMistake: 'u', note: 'True back rounded /u/ — keep contrasting with /y/.' },
+          { sym: 'ʒ', word: 'jus', play: 'jus', nativeGop: 90, mistakeGop: 84, detMistake: 'ʒ', note: 'Voiced postalveolar fricative.' },
+          { sym: 'y', word: 'jus', play: 'jus', nativeGop: 89, mistakeGop: 51, detMistake: 'u', note: 'Front rounded /y/ in "jus" (not "joo").' }
+        ],
+        minimalPairButtons: [
+          { text: 'tu (/ty/)', speak: 'tu' },
+          { text: 'tout (/tu/)', speak: 'tout' },
+          { text: 'jus (/ʒy/)', speak: 'jus' },
+          { text: 'joue (/ʒu/)', speak: 'joue' }
+        ]
+      },
+      {
+        id: 'fr_liaison',
+        label: 'Liaison (les amis)',
+        sentence: 'Les amis arrivent.',
+        ipa: '/le.z‿a.mi a.ʁiv/',
+        metricTitle: 'Inter-Word Voiced /z/ Continuity (ms)',
+        metricUnit: 'ms',
+        targetMetric: 95,
+        nativeVal: 92,
+        mistakeVal: 18,
+        nativeRatioLabel: 'Liaison /z/ bridge: 92 ms (Continuous)',
+        mistakeRatioLabel: 'Glottal break detected (Dropped /z/ liaison)',
+        cueMistake: 'Link "les" and "amis" with a smooth voiced /z/ sound ("le-za-mi") without pausing between the words.',
+        cueNative: 'Smooth mandatory /z/ liaison and clean uvular /ʁ/ in "arrivent".',
+        phonemes: [
+          { sym: 'l', word: 'Les', play: 'les', nativeGop: 95, mistakeGop: 94, detMistake: 'l', note: 'Clear dental /l/.' },
+          { sym: 'e', word: 'Les', play: 'les', nativeGop: 92, mistakeGop: 87, detMistake: 'eɪ', note: 'Pure closed /e/ without English diphthong glide.' },
+          { sym: 'z‿', word: 'les‿amis', play: 'les amis', nativeGop: 93, mistakeGop: 38, detMistake: '∅', note: 'Mandatory plural liaison /z/ before vowel.' },
+          { sym: 'a', word: 'amis', play: 'amis', nativeGop: 96, mistakeGop: 92, detMistake: 'a', note: 'Open front /a/.' },
+          { sym: 'm', word: 'amis', play: 'amis', nativeGop: 97, mistakeGop: 95, detMistake: 'm', note: 'Bilabial nasal.' },
+          { sym: 'i', word: 'amis', play: 'amis', nativeGop: 94, mistakeGop: 90, detMistake: 'i', note: 'Tense pure /i/.' },
+          { sym: 'ʁ', word: 'arrivent', play: 'arrivent', nativeGop: 88, mistakeGop: 67, detMistake: 'ɹ', note: 'French uvular fricative /ʁ/ at back of throat.' }
+        ],
+        minimalPairButtons: [
+          { text: 'les amis (/le.z‿a.mi/)', speak: 'les amis' },
+          { text: 'un ami (/œ̃.n‿a.mi/)', speak: 'un ami' }
+        ]
+      }
+    ],
+    it: [
+      {
+        id: 'it_gem',
+        label: 'Geminate (pala / palla)',
+        sentence: 'La palla non è una pala.',
+        ipa: '/la ˈpal.la non ˈɛ ˈu.na ˈpa.la/',
+        metricTitle: 'Geminate /lː/ to Single /l/ Duration Ratio (vDSP)',
+        metricUnit: '×',
+        targetMetric: 1.9,
+        nativeVal: 1.92,
+        mistakeVal: 1.06,
+        nativeRatioLabel: 'palla /lː/ = 168 ms vs pala /l/ = 87 ms (1.92×)',
+        mistakeRatioLabel: 'palla /lː/ = 94 ms vs pala /l/ = 89 ms (1.06× — collapsed!)',
+        cueMistake: 'Hold your tongue on the ridge twice as long for the double "ll" in "palla" (target ≥ 1.7× longer than "pala").',
+        cueNative: 'Authentic Italian gemination! Clear 1.92× consonant duration ratio separates "palla" from "pala".',
+        phonemes: [
+          { sym: 'p', word: 'palla', play: 'palla', nativeGop: 95, mistakeGop: 93, detMistake: 'p', note: 'Crisp unaspirated /p/.' },
+          { sym: 'a', word: 'palla', play: 'palla', nativeGop: 94, mistakeGop: 91, detMistake: 'a', note: 'Slightly shorter vowel before geminate.' },
+          { sym: 'lː', word: 'palla', play: 'palla', nativeGop: 92, mistakeGop: 41, detMistake: 'l', note: 'Geminate double /lː/ — must sustain ~165 ms!' },
+          { sym: 'a', word: 'palla', play: 'palla', nativeGop: 96, mistakeGop: 94, detMistake: 'a', note: 'Pure final /a/.' },
+          { sym: 'ɛ', word: 'è', play: 'è', nativeGop: 91, mistakeGop: 84, detMistake: 'e', note: 'Open mid-front vowel /ɛ/.' },
+          { sym: 'p', word: 'pala', play: 'pala', nativeGop: 95, mistakeGop: 93, detMistake: 'p', note: 'Clean unaspirated /p/.' },
+          { sym: 'aː', word: 'pala', play: 'pala', nativeGop: 93, mistakeGop: 82, detMistake: 'a', note: 'Open stressed syllable lengthens slightly before single /l/.' },
+          { sym: 'l', word: 'pala', play: 'pala', nativeGop: 94, mistakeGop: 90, detMistake: 'l', note: 'Short single /l/ (~85 ms).' }
+        ],
+        minimalPairButtons: [
+          { text: 'palla (ball · /lː/)', speak: 'palla' },
+          { text: 'pala (shovel · /l/)', speak: 'pala' },
+          { text: 'notte (night · /tː/)', speak: 'notte' },
+          { text: 'note (notes · /t/)', speak: 'note' }
+        ]
+      }
+    ],
+    es: [
+      {
+        id: 'es_trill',
+        label: 'Tap /ɾ/ vs Trill /r/ (pero / perro)',
+        sentence: 'Pero el perro corre rápido.',
+        ipa: '/ˈpe.ɾo el ˈpe.ro ˈko.re ˈra.pi.ðo/',
+        metricTitle: 'Alveolar Trill Amplitude Modulations (Taps)',
+        metricUnit: ' taps',
+        targetMetric: 3.5,
+        nativeVal: 3.4,
+        mistakeVal: 1.0,
+        nativeRatioLabel: 'perro /r/: 3–4 tongue taps · pero /ɾ/: 1 crisp tap',
+        mistakeRatioLabel: 'perro /r/: collapsed to 1 tap / English retroflex /ɹ/',
+        cueMistake: 'Relax your tongue tip behind the upper teeth and let steady airflow flutter 3+ rapid taps for "rr" in "perro" and "corre".',
+        cueNative: 'Excellent tap-vs-trill contrast! Crisp single tap in "pero" and vibrant rolled /r/ in "perro".',
+        phonemes: [
+          { sym: 'p', word: 'Pero', play: 'pero', nativeGop: 96, mistakeGop: 94, detMistake: 'p', note: 'Unaspirated Spanish /p/.' },
+          { sym: 'e', word: 'Pero', play: 'pero', nativeGop: 95, mistakeGop: 88, detMistake: 'eɪ', note: 'Pure 5-vowel Spanish /e/.' },
+          { sym: 'ɾ', word: 'Pero', play: 'pero', nativeGop: 93, mistakeGop: 86, detMistake: 'ɾ', note: 'Single quick alveolar tap /ɾ/.' },
+          { sym: 'o', word: 'Pero', play: 'pero', nativeGop: 94, mistakeGop: 90, detMistake: 'oʊ', note: 'Pure /o/ (avoid English "oh" glide).' },
+          { sym: 'r', word: 'perro', play: 'perro', nativeGop: 91, mistakeGop: 39, detMistake: 'ɹ', note: 'Multi-tap alveolar trill /r/ — key minimal-pair contrast!' },
+          { sym: 'r', word: 'corre', play: 'corre', nativeGop: 89, mistakeGop: 48, detMistake: 'ɾ', note: 'Rolled "rr" in "corre".' },
+          { sym: 'ð', word: 'rápido', play: 'rápido', nativeGop: 90, mistakeGop: 74, detMistake: 'd', note: 'Soft intervocalic approximant /ð/.' }
+        ],
+        minimalPairButtons: [
+          { text: 'pero (/ˈpe.ɾo/)', speak: 'pero' },
+          { text: 'perro (/ˈpe.ro/)', speak: 'perro' },
+          { text: 'caro (/ˈka.ɾo/)', speak: 'caro' },
+          { text: 'carro (/ˈka.ro/)', speak: 'carro' }
+        ]
+      }
+    ],
+    de: [
+      {
+        id: 'de_vowel',
+        label: 'Vowel Length (Staat / Stadt)',
+        sentence: 'Der Staat baut eine Stadt.',
+        ipa: '/deːɐ̯ ʃtaːt baʊ̯t ˈaɪ̯.nə ʃtat/',
+        metricTitle: 'Long /aː/ vs Short /a/ Duration (ms)',
+        metricUnit: ' ms',
+        targetMetric: 210,
+        nativeVal: 214,
+        mistakeVal: 112,
+        nativeRatioLabel: 'Staat /aː/ = 214 ms vs Stadt /a/ = 94 ms (2.28×)',
+        mistakeRatioLabel: 'Staat /aː/ = 112 ms (Too short — merges with Stadt!)',
+        cueMistake: 'Sustain the double "aa" in "Staat" for more than twice the length of the clipped "a" in "Stadt", and keep final "dt" crisp /t/.',
+        cueNative: 'Spot-on German vowel length opposition and crisp final-obstruent devoicing (/t/) in "Stadt"!',
+        phonemes: [
+          { sym: 'ʃ', word: 'Staat', play: 'Staat', nativeGop: 96, mistakeGop: 94, detMistake: 'ʃ', note: 'German initial "st-" is always /ʃt/.' },
+          { sym: 't', word: 'Staat', play: 'Staat', nativeGop: 94, mistakeGop: 92, detMistake: 't', note: 'Crisp stop.' },
+          { sym: 'aː', word: 'Staat', play: 'Staat', nativeGop: 92, mistakeGop: 43, detMistake: 'a', note: 'Long tense /aː/ (~210 ms) distinguishes "Staat" from "Stadt".' },
+          { sym: 't', word: 'Staat', play: 'Staat', nativeGop: 95, mistakeGop: 91, detMistake: 't', note: 'Released final /t/.' },
+          { sym: 'ʃ', word: 'Stadt', play: 'Stadt', nativeGop: 95, mistakeGop: 93, detMistake: 'ʃ', note: 'Initial /ʃt/.' },
+          { sym: 'a', word: 'Stadt', play: 'Stadt', nativeGop: 93, mistakeGop: 86, detMistake: 'a', note: 'Short clipped /a/ (~90 ms).' },
+          { sym: 't', word: 'Stadt', play: 'Stadt', nativeGop: 94, mistakeGop: 77, detMistake: 'd', note: 'Final-obstruent devoicing: "dt" → voiceless /t/.' }
+        ],
+        minimalPairButtons: [
+          { text: 'Staat (/ʃtaːt/)', speak: 'Staat' },
+          { text: 'Stadt (/ʃtat/)', speak: 'Stadt' },
+          { text: 'Miete (/ˈmiː.tə/)', speak: 'Miete' },
+          { text: 'Mitte (/ˈmɪ.tə/)', speak: 'Mitte' }
+        ]
+      },
+      {
+        id: 'de_ich_ach',
+        label: 'ich /ç/ vs ach /x/',
+        sentence: 'Ich mache ein Buch.',
+        ipa: '/ɪç ˈma.xə aɪ̯n buːx/',
+        metricTitle: 'Palatal /ç/ Spectral Centroid (kHz)',
+        metricUnit: ' kHz',
+        targetMetric: 4.2,
+        nativeVal: 4.3,
+        mistakeVal: 2.1,
+        nativeRatioLabel: 'ich /ç/ centroid: 4.3 kHz (Forward palatal)',
+        mistakeRatioLabel: 'Detected /ʃ/ or /k/ (2.1 kHz — too heavy/back)',
+        cueMistake: 'For "ich", say a whispered "y" as in "huge" with tongue high and forward (/ç/); keep "ach/Buch" further back (/x/).',
+        cueNative: 'Clear allophonic split between front palatal /ç/ in "ich" and back velar /x/ in "mache" & "Buch".',
+        phonemes: [
+          { sym: 'ɪ', word: 'Ich', play: 'ich', nativeGop: 94, mistakeGop: 91, detMistake: 'ɪ', note: 'Short lax /ɪ/.' },
+          { sym: 'ç', word: 'Ich', play: 'ich', nativeGop: 90, mistakeGop: 45, detMistake: 'ʃ', note: 'Palatal ich-Laut /ç/ — avoid "ish" or "ick"!' },
+          { sym: 'a', word: 'mache', play: 'mache', nativeGop: 95, mistakeGop: 93, detMistake: 'a', note: 'Back/open vowel triggers /x/.' },
+          { sym: 'x', word: 'mache', play: 'mache', nativeGop: 91, mistakeGop: 76, detMistake: 'k', note: 'Velar ach-Laut /x/ (gentle friction, not /k/).' },
+          { sym: 'uː', word: 'Buch', play: 'Buch', nativeGop: 93, mistakeGop: 88, detMistake: 'u', note: 'Long /uː/.' },
+          { sym: 'x', word: 'Buch', play: 'Buch', nativeGop: 92, mistakeGop: 72, detMistake: 'k', note: 'Velar fricative /x/ after back vowel /uː/.' }
+        ],
+        minimalPairButtons: [
+          { text: 'ich (/ɪç/)', speak: 'ich' },
+          { text: 'ach (/ax/)', speak: 'ach' },
+          { text: 'Buch (/buːx/)', speak: 'Buch' },
+          { text: 'Bücher (/ˈbyː.çɐ/)', speak: 'Bücher' }
+        ]
+      }
+    ],
+    en: [
+      {
+        id: 'en_sheep',
+        label: 'Tense /iː/ vs Lax /ɪ/ (sheep / ship)',
+        sentence: 'The sheep is on the ship.',
+        ipa: '/ðə ʃiːp ɪz ɒn ðə ʃɪp/',
+        metricTitle: 'Vowel Duration & Tension Contrast (ms)',
+        metricUnit: ' ms',
+        targetMetric: 195,
+        nativeVal: 198,
+        mistakeVal: 118,
+        nativeRatioLabel: 'sheep /iː/ = 198 ms (tense) vs ship /ɪ/ = 96 ms (lax)',
+        mistakeRatioLabel: 'Both vowels collapsed near 118 ms (/i/ merger)',
+        cueMistake: 'Smile slightly and hold /iː/ longer in "sheep", then relax your jaw and shorten /ɪ/ in "ship".',
+        cueNative: 'Crisp tense/lax English vowel separation plus natural unstressed schwa /ə/ in "the".',
+        phonemes: [
+          { sym: 'ð', word: 'The', play: 'the', nativeGop: 91, mistakeGop: 66, detMistake: 'd', note: 'Voiced interdental /ð/ — tongue tip gently between teeth.' },
+          { sym: 'ə', word: 'The', play: 'the', nativeGop: 93, mistakeGop: 85, detMistake: 'ə', note: 'Reduced unstressed schwa /ə/.' },
+          { sym: 'ʃ', word: 'sheep', play: 'sheep', nativeGop: 96, mistakeGop: 94, detMistake: 'ʃ', note: 'Voiceless postalveolar /ʃ/.' },
+          { sym: 'iː', word: 'sheep', play: 'sheep', nativeGop: 94, mistakeGop: 72, detMistake: 'i', note: 'Long tense /iː/ (~195 ms).' },
+          { sym: 'p', word: 'sheep', play: 'sheep', nativeGop: 95, mistakeGop: 93, detMistake: 'p', note: 'Clean final stop.' },
+          { sym: 'ɪ', word: 'ship', play: 'ship', nativeGop: 92, mistakeGop: 42, detMistake: 'iː', note: 'Short lax /ɪ/ — frequently over-tensed to /iː/ by Romance/German L1 speakers!' }
+        ],
+        minimalPairButtons: [
+          { text: 'sheep (/ʃiːp/)', speak: 'sheep' },
+          { text: 'ship (/ʃɪp/)', speak: 'ship' },
+          { text: 'leave (/liːv/)', speak: 'leave' },
+          { text: 'live (/lɪv/)', speak: 'live' }
+        ]
+      },
+      {
+        id: 'en_theta',
+        label: 'Interdental /θ/ & Stress',
+        sentence: 'I think this is thirty-three.',
+        ipa: '/aɪ θɪŋk ðɪs ɪz ˈθɜːr.ti θriː/',
+        metricTitle: 'Interdental /θ/ Fricative Clarity Score',
+        metricUnit: '%',
+        targetMetric: 88,
+        nativeVal: 91,
+        mistakeVal: 46,
+        nativeRatioLabel: 'Interdental /θ/ clarity: 91% (Zero /s/ or /t/ substitution)',
+        mistakeRatioLabel: 'Detected /s/ or /f/ substitution in "think" & "three" (46%)',
+        cueMistake: 'Place your tongue tip lightly between your upper and lower front teeth and blow steady air for /θ/ in "think" and "three".',
+        cueNative: 'Clean interdental /θ/ and /ð/ contrast with balanced primary stress on "THIR-ty".',
+        phonemes: [
+          { sym: 'θ', word: 'think', play: 'think', nativeGop: 92, mistakeGop: 42, detMistake: 's', note: 'Voiceless interdental /θ/ (avoid "sink" or "tink").' },
+          { sym: 'ɪ', word: 'think', play: 'think', nativeGop: 93, mistakeGop: 88, detMistake: 'ɪ', note: 'Lax /ɪ/.' },
+          { sym: 'ð', word: 'this', play: 'this', nativeGop: 90, mistakeGop: 54, detMistake: 'z', note: 'Voiced interdental /ð/ (avoid "zis" or "dis").' },
+          { sym: 'θ', word: 'thirty', play: 'thirty', nativeGop: 91, mistakeGop: 49, detMistake: 't', note: 'Initial /θ/ on stressed syllable.' },
+          { sym: 'θ', word: 'three', play: 'three', nativeGop: 89, mistakeGop: 44, detMistake: 'f', note: 'Cluster /θr/ without /f/ substitution.' }
+        ],
+        minimalPairButtons: [
+          { text: 'think (/θɪŋk/)', speak: 'think' },
+          { text: 'sink (/sɪŋk/)', speak: 'sink' },
+          { text: 'three (/θriː/)', speak: 'three' },
+          { text: 'tree (/triː/)', speak: 'tree' }
+        ]
+      }
+    ]
+  };
+
+  // =========================================================================
+  // 5. TAB 3 — LIVE CAMERA IMMERSION SCENES + DYNAMIC EFIGS DRILLS
+  // =========================================================================
+  const CAMERA_SCENES = {
+    kitchen: {
+      id: 'kitchen',
+      name: 'Kitchen Counter',
+      latencyMs: 64,
+      jsonPreview: '{"objects":["apple:red","mug:white","bread"],"relations":["apple ON board","apple LEFT_OF mug"],"lighting":"daylight"}',
+      relations: ['apple (red) ON cutting_board', 'apple NEXT_TO mug (white)', 'bread LEFT_OF board'],
+      drills: {
+        fr: {
+          prompt: 'La pomme rouge est à côté de la tasse blanche.',
+          cards: [
+            { id: 'live', scene: 'cam_kitchen_live', isLive: true, sentence: 'La pomme rouge est à côté de la tasse blanche.' },
+            { id: 'c2', scene: 'cam_kitchen_green', sentence: 'La pomme verte est à côté de la tasse bleue.' },
+            { id: 'c3', scene: 'cam_kitchen_under', sentence: 'La pomme rouge est sous la table.' },
+            { id: 'c4', scene: 'cam_kitchen_two', sentence: 'Deux pommes rouges sont sur le comptoir.' }
+          ]
+        },
+        it: {
+          prompt: 'La mela rossa è accanto alla tazza bianca.',
+          cards: [
+            { id: 'live', scene: 'cam_kitchen_live', isLive: true, sentence: 'La mela rossa è accanto alla tazza bianca.' },
+            { id: 'c2', scene: 'cam_kitchen_green', sentence: 'La mela verde è accanto alla tazza blu.' },
+            { id: 'c3', scene: 'cam_kitchen_under', sentence: 'La mela rossa è sotto il tavolo.' },
+            { id: 'c4', scene: 'cam_kitchen_two', sentence: 'Due mele rosse sono sul bancone.' }
+          ]
+        },
+        es: {
+          prompt: 'La manzana roja está al lado de la taza blanca.',
+          cards: [
+            { id: 'live', scene: 'cam_kitchen_live', isLive: true, sentence: 'La manzana roja está al lado de la taza blanca.' },
+            { id: 'c2', scene: 'cam_kitchen_green', sentence: 'La manzana verde está al lado de la taza azul.' },
+            { id: 'c3', scene: 'cam_kitchen_under', sentence: 'La manzana roja está debajo de la mesa.' },
+            { id: 'c4', scene: 'cam_kitchen_two', sentence: 'Dos manzanas rojas están en la cocina.' }
+          ]
+        },
+        en: {
+          prompt: 'The red apple is next to the white mug.',
+          cards: [
+            { id: 'live', scene: 'cam_kitchen_live', isLive: true, sentence: 'The red apple is next to the white mug.' },
+            { id: 'c2', scene: 'cam_kitchen_green', sentence: 'The green apple is next to the blue mug.' },
+            { id: 'c3', scene: 'cam_kitchen_under', sentence: 'The red apple is under the table.' },
+            { id: 'c4', scene: 'cam_kitchen_two', sentence: 'Two red apples are on the counter.' }
+          ]
+        },
+        de: {
+          prompt: 'Der rote Apfel liegt neben der weißen Tasse.',
+          cards: [
+            { id: 'live', scene: 'cam_kitchen_live', isLive: true, sentence: 'Der rote Apfel liegt neben der weißen Tasse.' },
+            { id: 'c2', scene: 'cam_kitchen_green', sentence: 'Der grüne Apfel liegt neben der blauen Tasse.' },
+            { id: 'c3', scene: 'cam_kitchen_under', sentence: 'Der rote Apfel liegt unter dem Tisch.' },
+            { id: 'c4', scene: 'cam_kitchen_two', sentence: 'Zwei rote Äpfel liegen neben der Tasse.' }
+          ]
+        }
+      }
+    },
+    cafe: {
+      id: 'cafe',
+      name: 'Café Table',
+      latencyMs: 58,
+      jsonPreview: '{"objects":["croissant","espresso","book:blue"],"relations":["croissant ON plate","espresso NEXT_TO croissant"]}',
+      relations: ['croissant ON plate', 'espresso NEXT_TO croissant', 'book (blue) RIGHT_OF espresso'],
+      drills: {
+        fr: {
+          prompt: 'Le croissant est à côté du café et du livre bleu.',
+          cards: [
+            { id: 'live', scene: 'cam_cafe_live', isLive: true, sentence: 'Le croissant est à côté du café et du livre bleu.' },
+            { id: 'c2', scene: 'cam_cafe_tea', sentence: 'Deux verres d’eau sont sur la table.' },
+            { id: 'c3', scene: 'cam_cafe_empty', sentence: 'L’assiette blanche est vide.' },
+            { id: 'c4', scene: 'cam_cafe_cake', sentence: 'Le gâteau rose est sur la table.' }
+          ]
+        },
+        it: {
+          prompt: 'Il cornetto è accanto al caffè e al libro blu.',
+          cards: [
+            { id: 'live', scene: 'cam_cafe_live', isLive: true, sentence: 'Il cornetto è accanto al caffè e al libro blu.' },
+            { id: 'c2', scene: 'cam_cafe_tea', sentence: 'Due bicchieri d’acqua sono sul tavolo.' },
+            { id: 'c3', scene: 'cam_cafe_empty', sentence: 'Il piatto bianco è vuoto.' },
+            { id: 'c4', scene: 'cam_cafe_cake', sentence: 'La torta rosa è sul tavolo.' }
+          ]
+        },
+        es: {
+          prompt: 'El cruasán está al lado del café y del libro azul.',
+          cards: [
+            { id: 'live', scene: 'cam_cafe_live', isLive: true, sentence: 'El cruasán está al lado del café y del libro azul.' },
+            { id: 'c2', scene: 'cam_cafe_tea', sentence: 'Dos vasos de agua están sobre la mesa.' },
+            { id: 'c3', scene: 'cam_cafe_empty', sentence: 'El plato blanco está vacío.' },
+            { id: 'c4', scene: 'cam_cafe_cake', sentence: 'El pastel rosa está sobre la mesa.' }
+          ]
+        },
+        en: {
+          prompt: 'The croissant is next to the espresso and the blue book.',
+          cards: [
+            { id: 'live', scene: 'cam_cafe_live', isLive: true, sentence: 'The croissant is next to the espresso and the blue book.' },
+            { id: 'c2', scene: 'cam_cafe_tea', sentence: 'Two glasses of water are on the table.' },
+            { id: 'c3', scene: 'cam_cafe_empty', sentence: 'The white plate is empty.' },
+            { id: 'c4', scene: 'cam_cafe_cake', sentence: 'A slice of pink cake is on the table.' }
+          ]
+        },
+        de: {
+          prompt: 'Das Croissant liegt neben dem Kaffee und dem blauen Buch.',
+          cards: [
+            { id: 'live', scene: 'cam_cafe_live', isLive: true, sentence: 'Das Croissant liegt neben dem Kaffee und dem blauen Buch.' },
+            { id: 'c2', scene: 'cam_cafe_tea', sentence: 'Zwei Gläser Wasser stehen auf dem Tisch.' },
+            { id: 'c3', scene: 'cam_cafe_empty', sentence: 'Der weiße Teller ist leer.' },
+            { id: 'c4', scene: 'cam_cafe_cake', sentence: 'Der rosa Kuchen steht auf dem Tisch.' }
+          ]
+        }
+      }
+    },
+    desk: {
+      id: 'desk',
+      name: 'Desk Setup',
+      latencyMs: 71,
+      jsonPreview: '{"objects":["laptop:open","notebook:blue","pencil:yellow","plant:green"],"relations":["notebook LEFT_OF laptop","plant RIGHT_OF laptop"]}',
+      relations: ['laptop (open) CENTER', 'notebook (blue) LEFT_OF laptop', 'plant (green) RIGHT_OF laptop'],
+      drills: {
+        fr: {
+          prompt: 'L’ordinateur ouvert est entre le cahier bleu et la plante verte.',
+          cards: [
+            { id: 'live', scene: 'cam_desk_live', isLive: true, sentence: 'L’ordinateur ouvert est entre le cahier bleu et la plante verte.' },
+            { id: 'c2', scene: 'cam_desk_closed', sentence: 'L’ordinateur fermé est à côté du cahier rouge.' },
+            { id: 'c3', scene: 'cam_desk_books', sentence: 'Trois livres sont empilés sur le bureau.' },
+            { id: 'c4', scene: 'cam_desk_plant', sentence: 'Une grande plante verte est au milieu du bureau.' }
+          ]
+        },
+        it: {
+          prompt: 'Il computer aperto è tra il quaderno blu e la pianta verde.',
+          cards: [
+            { id: 'live', scene: 'cam_desk_live', isLive: true, sentence: 'Il computer aperto è tra il quaderno blu e la pianta verde.' },
+            { id: 'c2', scene: 'cam_desk_closed', sentence: 'Il computer chiuso è accanto al quaderno rosso.' },
+            { id: 'c3', scene: 'cam_desk_books', sentence: 'Tre libri sono impilati sulla scrivania.' },
+            { id: 'c4', scene: 'cam_desk_plant', sentence: 'Una grande pianta verde è al centro della scrivania.' }
+          ]
+        },
+        es: {
+          prompt: 'El portátil abierto está entre el cuaderno azul y la planta verde.',
+          cards: [
+            { id: 'live', scene: 'cam_desk_live', isLive: true, sentence: 'El portátil abierto está entre el cuaderno azul y la planta verde.' },
+            { id: 'c2', scene: 'cam_desk_closed', sentence: 'El portátil cerrado está al lado del cuaderno rojo.' },
+            { id: 'c3', scene: 'cam_desk_books', sentence: 'Tres libros están apilados en el escritorio.' },
+            { id: 'c4', scene: 'cam_desk_plant', sentence: 'Una planta verde grande está en medio del escritorio.' }
+          ]
+        },
+        en: {
+          prompt: 'The open laptop is between the blue notebook and the green plant.',
+          cards: [
+            { id: 'live', scene: 'cam_desk_live', isLive: true, sentence: 'The open laptop is between the blue notebook and the green plant.' },
+            { id: 'c2', scene: 'cam_desk_closed', sentence: 'The closed laptop is next to the red notebook.' },
+            { id: 'c3', scene: 'cam_desk_books', sentence: 'Three books are stacked on the desk.' },
+            { id: 'c4', scene: 'cam_desk_plant', sentence: 'A large green plant sits alone on the desk.' }
+          ]
+        },
+        de: {
+          prompt: 'Der offene Laptop steht zwischen dem blauen Heft und der grünen Pflanze.',
+          cards: [
+            { id: 'live', scene: 'cam_desk_live', isLive: true, sentence: 'Der offene Laptop steht zwischen dem blauen Heft und der grünen Pflanze.' },
+            { id: 'c2', scene: 'cam_desk_closed', sentence: 'Der geschlossene Laptop liegt neben dem roten Heft.' },
+            { id: 'c3', scene: 'cam_desk_books', sentence: 'Drei Bücher liegen gestapelt auf dem Schreibtisch.' },
+            { id: 'c4', scene: 'cam_desk_plant', sentence: 'Eine große grüne Pflanze steht mitten auf dem Tisch.' }
+          ]
+        }
+      }
+    }
+  };
+
+  // =========================================================================
+  // 6. TAB 4 — MILESTONE ROLEPLAY (i+1 DIALOGUE PER EFIGS LANGUAGE)
+  // =========================================================================
+  const ROLEPLAY_DATA = {
+    fr: {
+      setting: 'Boulangerie · Rue Montorgueil, Paris',
+      settingCA: 'Boulangerie · Plateau-Mont-Royal, Montréal',
+      npcName: 'Camille (Boulangère)',
+      objective: 'Order a baguette & croissant and pay politely',
+      newWord: { word: 'bien cuite', gloss: 'well-baked / crispy crust' },
+      opening: 'Bonjour ! Bienvenue à la boulangerie. Qu’est-ce que je vous sers aujourd’hui ?',
+      turns: [
+        {
+          options: [
+            {
+              text: 'Bonjour ! Je voudrais une baguette bien cuite, s’il vous plaît.',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Très bien, une baguette bien cuite ! Et avec ceci, vous désirez un croissant au beurre ?',
+                recastCorrection: null,
+                nextSceneId: 'boulangerie_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Je voudrais un baguette et un croissant, merci.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Gender)',
+              reply: {
+                spokenReply: 'Avec plaisir ! Voici une baguette bien fraîche et un croissant au beurre. Vous payez par carte ?',
+                recastCorrection: 'une baguette (féminin) — « Je voudrais une baguette. »',
+                nextSceneId: 'boulangerie_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Oui, je vais prendre deux croissants chauds, s’il vous plaît.',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Parfait, deux croissants tout chauds ! Vous voulez autre chose ou ce sera tout ?',
+                recastCorrection: null,
+                nextSceneId: 'boulangerie_step_2',
+                objectiveMet: false
+              }
+            }
+          ]
+        },
+        {
+          options: [
+            {
+              text: 'Ce sera tout, je vais payer sans contact. Merci beaucoup !',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Ça fait 3,40 €. Merci et bonne journée !',
+                recastCorrection: null,
+                nextSceneId: 'boulangerie_complete',
+                objectiveMet: true
+              }
+            },
+            {
+              text: 'Je paie avec le carte, merci.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Preposition)',
+              reply: {
+                spokenReply: 'Parfait, vous payez par carte ! C’est 3,40 €. Bonne journée !',
+                recastCorrection: 'par carte / avec la carte — « Je paie par carte. »',
+                nextSceneId: 'boulangerie_complete',
+                objectiveMet: true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    it: {
+      setting: 'Trattoria da Marco · Trastevere, Roma',
+      npcName: 'Marco (Barista)',
+      objective: 'Order an espresso & cornetto and ask for the bill',
+      newWord: { word: 'al banco', gloss: 'at the counter' },
+      opening: 'Buongiorno! Accomodati pure o preferisci un caffè al banco?',
+      turns: [
+        {
+          options: [
+            {
+              text: 'Buongiorno! Vorrei un caffè espresso e un cornetto alla crema al banco.',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Subito! Un espresso bollente e un cornetto alla crema. Desideri anche un bicchiere d’acqua?',
+                recastCorrection: null,
+                nextSceneId: 'trattoria_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Vorrei uno acqua e un cornetto, per favore.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Elision)',
+              reply: {
+                spokenReply: 'Certo, ecco un’acqua fresca e un cornetto caldo! Prendi anche il caffè?',
+                recastCorrection: 'un’acqua (femminile con elisione) — « Vorrei un’acqua. »',
+                nextSceneId: 'trattoria_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Sì, un cappuccino al banco, per favore.',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Ottima scelta! Un cappuccino cremoso arriva subito. Vuoi pagare ora?',
+                recastCorrection: null,
+                nextSceneId: 'trattoria_step_2',
+                objectiveMet: false
+              }
+            }
+          ]
+        },
+        {
+          options: [
+            {
+              text: 'Sì, grazie! Quanto viene tutto?',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Sono 3,50 euro. Grazie mille e buona giornata a Roma!',
+                recastCorrection: null,
+                nextSceneId: 'trattoria_complete',
+                objectiveMet: true
+              }
+            },
+            {
+              text: 'Quanto costa le cose?',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Agreement)',
+              reply: {
+                spokenReply: 'In tutto vengono 3,50 euro. Grazie e a presto!',
+                recastCorrection: 'Quanto vengono / Quanto fa in tutto?',
+                nextSceneId: 'trattoria_complete',
+                objectiveMet: true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    es: {
+      setting: 'Estación de Atocha · Madrid',
+      settingMX: 'Estación Buenavista · Ciudad de México',
+      npcName: 'Lucía (Taquilla)',
+      objective: 'Buy a round-trip train ticket & confirm platform',
+      newWord: { word: 'ida y vuelta', gloss: 'round-trip ticket' },
+      opening: '¡Hola, buenos días! ¿A dónde viajas hoy? ¿Billete solo de ida o de ida y vuelta?',
+      turns: [
+        {
+          options: [
+            {
+              text: 'Hola, quiero un billete de ida y vuelta a Toledo, por favor.',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Perfecto, un billete de ida y vuelta para el tren de las diez. ¿Prefieres ventanilla o pasillo?',
+                recastCorrection: null,
+                nextSceneId: 'estacion_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Quiero una billete para Toledo, por favor.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Gender)',
+              reply: {
+                spokenReply: '¡Claro! Aquí tienes un billete de ida y vuelta a Toledo. ¿Ventanilla o pasillo?',
+                recastCorrection: 'un billete (masculino) — « Quiero un billete. »',
+                nextSceneId: 'estacion_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Solo de ida, por favor. ¿A qué hora sale el próximo tren?',
+              isMistake: false,
+              reply: {
+                spokenReply: 'El próximo sale en quince minutos desde la vía cuatro. ¿Te reservo ventanilla?',
+                recastCorrection: null,
+                nextSceneId: 'estacion_step_2',
+                objectiveMet: false
+              }
+            }
+          ]
+        },
+        {
+          options: [
+            {
+              text: 'Ventanilla, por favor. ¡Muchas gracias!',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Listo, asiento junto a la ventanilla, vía cuatro. ¡Buen viaje!',
+                recastCorrection: null,
+                nextSceneId: 'estacion_complete',
+                objectiveMet: true
+              }
+            },
+            {
+              text: 'Prefiero el ventanilla, gracias.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Article)',
+              reply: {
+                spokenReply: '¡Hecho! Aquí tienes tu asiento en la ventanilla. ¡Buen viaje!',
+                recastCorrection: 'la ventanilla (femenino) — « Prefiero la ventanilla. »',
+                nextSceneId: 'estacion_complete',
+                objectiveMet: true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    de: {
+      setting: 'Kiez-Bäckerei · Berlin-Kreuzberg',
+      settingAT: 'Bäckerei · Wien-Neubau',
+      npcName: 'Lukas (Bäcker)',
+      objective: 'Order a coffee & roll using Accusative case',
+      newWord: { word: 'zum Mitnehmen', gloss: 'to go / takeaway' },
+      opening: 'Guten Morgen! Was darf es heute sein? Hier essen oder zum Mitnehmen?',
+      turns: [
+        {
+          options: [
+            {
+              text: 'Guten Morgen! Ich hätte gern einen Kaffee und ein Vollkornbrötchen zum Mitnehmen.',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Sehr gern! Einen Kaffee und ein frisches Vollkornbrötchen zum Mitnehmen. Mit Hafermilch oder normaler Milch?',
+                recastCorrection: null,
+                nextSceneId: 'baeckerei_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Ich möchte ein Kaffee zum Mitnehmen, bitte.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Accusative)',
+              reply: {
+                spokenReply: 'Kommt sofort! Einen großen Kaffee zum Mitnehmen. Möchten Sie Milch oder Zucker dazu?',
+                recastCorrection: 'einen Kaffee (Maskulin Akkusativ) — « Ich möchte einen Kaffee. »',
+                nextSceneId: 'baeckerei_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Ein Käsebrötchen bitte, ich esse es hier.',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Prima, ein Käsebrötchen auf dem Teller! Noch einen Kaffee dazu?',
+                recastCorrection: null,
+                nextSceneId: 'baeckerei_step_2',
+                objectiveMet: false
+              }
+            }
+          ]
+        },
+        {
+          options: [
+            {
+              text: 'Mit Hafermilch, bitte. Kann ich mit Karte zahlen?',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Klar, das macht 4,80 Euro. Einfach auflegen — schönen Tag noch!',
+                recastCorrection: null,
+                nextSceneId: 'baeckerei_complete',
+                objectiveMet: true
+              }
+            },
+            {
+              text: 'Ich zahle mit dem Karte, danke.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Dative Fem)',
+              reply: {
+                spokenReply: 'Sehr gern mit der Karte! 4,80 Euro bitte. Schönen Tag!',
+                recastCorrection: 'mit der Karte (Feminin Dativ) — « Ich zahle mit der Karte. »',
+                nextSceneId: 'baeckerei_complete',
+                objectiveMet: true
+              }
+            }
+          ]
+        }
+      ]
+    },
+    en: {
+      setting: 'Corner Coffee Shop · Seattle',
+      settingGB: 'Neighborhood Coffee Shop · Shoreditch, London',
+      npcName: 'Maya (Barista)',
+      objective: 'Order a drink, specify milk, and clarify to stay/go',
+      newWord: { word: 'oat milk', gloss: 'plant-based milk option' },
+      opening: 'Hi there! What can I get started for you today — for here or to go?',
+      turns: [
+        {
+          options: [
+            {
+              text: 'Hi! Could I get an oat milk flat white to go, please?',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Sure thing, one oat milk flat white to go! Would you like a warm pastry with that?',
+                recastCorrection: null,
+                nextSceneId: 'coffee_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'I wanting a coffee with oat milk for take.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Polite Modal)',
+              reply: {
+                spokenReply: 'Of course! I’ll make you a coffee with oat milk to go right away. Any pastry today?',
+                recastCorrection: 'I’d like a coffee … to go (or "to take away" in UK)',
+                nextSceneId: 'coffee_step_2',
+                objectiveMet: false
+              }
+            },
+            {
+              text: 'Just a black filter coffee for here, thanks.',
+              isMistake: false,
+              reply: {
+                spokenReply: 'Coming right up in a mug! Would you like room for cream or milk?',
+                recastCorrection: null,
+                nextSceneId: 'coffee_step_2',
+                objectiveMet: false
+              }
+            }
+          ]
+        },
+        {
+          options: [
+            {
+              text: 'No thanks, that’s everything. Tap to pay?',
+              isMistake: false,
+              reply: {
+                spokenReply: 'All set — $4.75! Your drink will be right at the end of the bar. Have a great day!',
+                recastCorrection: null,
+                nextSceneId: 'coffee_complete',
+                objectiveMet: true
+              }
+            },
+            {
+              text: 'No, it is all. I pay by card.',
+              isMistake: true,
+              mistakeLabel: 'Test Recast (Natural Phrase)',
+              reply: {
+                spokenReply: 'Sounds good, that’s all — go ahead and tap your card whenever you’re ready!',
+                recastCorrection: 'That’s all / That’s everything. I’ll pay by card.',
+                nextSceneId: 'coffee_complete',
+                objectiveMet: true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  };
+
+  // =========================================================================
+  // 7. APPLICATION STATE
+  // =========================================================================
+  const state = {
+    lang: 'de',
+    dialect: 'de-DE',
+    slowSpeed: false,
+    genderCues: true,
+    activeTab: 'grid', // 'grid' | 'phoneme' | 'camera' | 'roleplay'
+    telemetryOpen: window.innerWidth >= 640,
+
+    // Telemetry metrics
+    fmState: 'ANE Prewarmed',
+    fmLatency: 138,
+    speechState: 'Ready',
+    ramGB: 0.92,
+    tokens: 640,
+    maxTokens: 4096,
+
+    // Tab 1: Grid
+    drillIndex: 0,
+    hintLevel: 0, // 0, 1, 2
+    emergencyPeek: false,
+    gridStatus: null, // 'correct' | 'wrong' | null
+    selectedCardId: null,
+    repairDrill: null, // { wrongCard, targetCard, microHint, solved, axis, concept }
+    streak: 3,
+
+    // Tab 2: Phoneme Studio
+    phonemeDrillIndex: 0,
+    attemptMode: 'mistake', // 'mistake' | 'native'
+    isRecording: false,
+    liveTranscript: '',
+    selectedPhonemeIdx: 1,
+
+    // Tab 3: Camera Immersion
+    cameraScene: 'kitchen',
+    cameraScanning: false,
+    cameraScanned: false,
+    cameraPickedId: null,
+    cameraShowJson: false,
+
+    // Tab 4: Milestone Roleplay
+    rpStep: 0,
+    rpMessages: [],
+    rpCompactedCount: 0,
+    rpLastMeta: null
+  };
+
+  // Initialize Roleplay messages for initial language
+  function resetRoleplayForLang() {
+    const rp = ROLEPLAY_DATA[state.lang];
+    state.rpStep = 0;
+    state.rpCompactedCount = 0;
+    state.rpLastMeta = null;
+    state.rpMessages = [
+      { role: 'npc', text: rp.opening, recast: null, sceneId: 'scene_1' }
+    ];
+  }
+  resetRoleplayForLang();
+
+  // =========================================================================
+  // 8. SPEECH SYNTHESIS + WAVEFORM ENGINE
+  // =========================================================================
+  let audioTimer = null;
+
+  function playChime(type = 'soft') {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      const now = ctx.currentTime;
+      if (type === 'success') {
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(659.25, now + 0.08);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      } else if (type === 'error') {
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.setValueAtTime(195, now + 0.09);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        osc.start(now);
+        osc.stop(now + 0.25);
+      } else {
+        osc.frequency.setValueAtTime(440, now);
+        gain.gain.setValueAtTime(0.035, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      }
+    } catch (_) {
+      // AudioContext blocked before gesture; silent fallback
+    }
+  }
+
+  function speakText(text, forceSlow = false, waveTargetId = null) {
+    const rate = (forceSlow || state.slowSpeed) ? 0.75 : 1.0;
+    const waveEl = waveTargetId ? document.getElementById(waveTargetId) : null;
+    if (waveEl) {
+      waveEl.style.setProperty('--wave-speed', rate < 0.9 ? '820ms' : '540ms');
+      waveEl.classList.add('wave-active');
+    }
+    if (audioTimer) clearTimeout(audioTimer);
+
+    const stopWave = () => {
+      if (waveEl) waveEl.classList.remove('wave-active');
+    };
+
+    const notice = document.getElementById('audioEngineNotice');
+
+    if (typeof window.speechSynthesis !== 'undefined') {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = state.dialect;
+        utter.rate = rate;
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const matched = voices.find(v => v.lang && v.lang.toLowerCase() === state.dialect.toLowerCase())
+          || voices.find(v => v.lang && v.lang.toLowerCase().startsWith(state.lang));
+        if (matched) utter.voice = matched;
+        utter.onend = stopWave;
+        utter.onerror = stopWave;
+        window.speechSynthesis.speak(utter);
+        if (notice) notice.textContent = `TTS Active: ${state.dialect} @ ${rate.toFixed(2)}× (Web Speech API)`;
+        audioTimer = setTimeout(stopWave, Math.max(1200, text.length * (rate < 0.9 ? 95 : 68)));
+        return;
+      } catch (_) {
+        // Fallback below
+      }
+    }
+
+    // Visual waveform fallback if Web Speech API unavailable
+    playChime('soft');
+    if (notice) notice.textContent = `Waveform Fallback: ${state.dialect} @ ${rate.toFixed(2)}×`;
+    audioTimer = setTimeout(stopWave, 1400);
+  }
+
+  // =========================================================================
+  // 9. GENDER & GRAMMAR COLOR-CUE FORMATTER
+  // =========================================================================
+  function formatWithGenderCues(sentence) {
+    if (!state.genderCues) return escapeHtml(sentence);
+
+    if (state.lang === 'de') {
+      return escapeHtml(sentence)
+        .replace(/\b(Der|der|den|einen)\b/g, (m) => `<span class="g-masc" title="Masculine (Nom/Acc)">${m}</span>`)
+        .replace(/\b(Die|die)\b/g, (m) => `<span class="g-fem" title="Feminine / Plural">${m}</span>`)
+        .replace(/\b(Das|das|ein)\b/g, (m) => `<span class="g-neut" title="Neuter">${m}</span>`)
+        .replace(/\b(dem)\b/g, (m) => `<span class="g-dat" title="Dative (Static / Preposition)">${m}</span>`);
+    }
+    if (state.lang === 'fr') {
+      return escapeHtml(sentence)
+        .replace(/\b(Le|le|Un|un|du)\b/g, (m) => `<span class="g-masc" title="Masculin">${m}</span>`)
+        .replace(/\b(La|la|Une|une)\b/g, (m) => `<span class="g-fem" title="Féminin">${m}</span>`);
+    }
+    if (state.lang === 'it') {
+      return escapeHtml(sentence)
+        .replace(/\b(Il|il|I|i|un)\b/g, (m) => `<span class="g-masc" title="Maschile">${m}</span>`)
+        .replace(/\b(La|la|Le|le|una)\b/g, (m) => `<span class="g-fem" title="Femminile">${m}</span>`);
+    }
+    if (state.lang === 'es') {
+      return escapeHtml(sentence)
+        .replace(/\b(El|el|Los|los|un)\b/g, (m) => `<span class="g-masc" title="Masculino">${m}</span>`)
+        .replace(/\b(La|la|Las|las|una)\b/g, (m) => `<span class="g-fem" title="Femenino">${m}</span>`);
+    }
+    return escapeHtml(sentence);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function waveformSVG(id) {
+    return `<div id="${id}" class="flex items-center gap-0.5 h-5" aria-hidden="true">
+      <span class="wave-bar w-1 h-2.5 rounded-full bg-current"></span>
+      <span class="wave-bar w-1 h-4 rounded-full bg-current"></span>
+      <span class="wave-bar w-1 h-5 rounded-full bg-current"></span>
+      <span class="wave-bar w-1 h-3 rounded-full bg-current"></span>
+      <span class="wave-bar w-1 h-5 rounded-full bg-current"></span>
+      <span class="wave-bar w-1 h-4 rounded-full bg-current"></span>
+      <span class="wave-bar w-1 h-2.5 rounded-full bg-current"></span>
+    </div>`;
+  }
+
+  // =========================================================================
+  // 10. TELEMETRY UPDATES
+  // =========================================================================
+  function updateTelemetryForTab() {
+    if (state.activeTab === 'grid') {
+      state.ramGB = 0.92;
+      state.fmState = state.repairDrill ? 'ContrastRepair Active' : 'ANE Prewarmed';
+      state.speechState = 'Idle (Standby)';
+    } else if (state.activeTab === 'phoneme') {
+      state.ramGB = 0.98;
+      state.fmState = 'Cue Ready';
+      state.speechState = state.isRecording ? 'Streaming PCM 16k' : 'CTC Ready';
+    } else if (state.activeTab === 'camera') {
+      state.ramGB = state.cameraScanned ? 1.06 : 1.01;
+      state.fmState = state.cameraScanned ? 'Vision → Lexicon OK' : 'Vision Standby';
+      state.speechState = 'Standby';
+    } else {
+      state.ramGB = 0.95;
+      state.fmState = 'MilestoneSession Live';
+      state.speechState = 'Voice Input Ready';
+    }
+    renderTelemetry();
+  }
+
+  function renderTelemetry() {
+    const pct = Math.min(100, Math.round((state.tokens / state.maxTokens) * 100));
+    const isWarn = pct >= 65;
+
+    document.getElementById('telemetryCompactSummary').textContent =
+      `iPhone 15 Pro Max · ${state.ramGB.toFixed(2)} GB RAM · Thermal: Nominal · ${state.tokens.toLocaleString()} / 4,096 tok`;
+
+    document.getElementById('telemetryBody').classList.toggle('hidden', !state.telemetryOpen);
+    document.getElementById('telemetryChevron').textContent = state.telemetryOpen ? 'Hide ▴' : 'Details ▾';
+
+    document.getElementById('tmFmState').textContent = state.fmState;
+    document.getElementById('tmFmLatency').textContent = `${state.fmLatency} ms`;
+    document.getElementById('tmSpeechState').textContent = state.speechState;
+    document.getElementById('tmRamVal').textContent = `${state.ramGB.toFixed(2)} / 1.10 GB`;
+
+    const tokLabel = document.getElementById('tmTokLabel');
+    const tokBar = document.getElementById('tmTokBar');
+    tokLabel.textContent = `${state.tokens.toLocaleString()} / 4,096 tok (${pct}%)`;
+    tokBar.style.width = `${pct}%`;
+    tokBar.style.backgroundColor = isWarn ? 'var(--warning)' : 'var(--primary)';
+  }
+
+  // =========================================================================
+  // 11. HEADER & TAB BAR RENDERING
+  // =========================================================================
+  function renderHeaderControls() {
+    // EFIGS language pills
+    const langBar = document.getElementById('langSwitcher');
+    langBar.innerHTML = Object.values(LANGUAGES).map(l => {
+      const active = l.code === state.lang;
+      return `<button type="button" data-lang="${l.code}" role="tab" aria-selected="${active}"
+        class="px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 shrink-0 border ${
+          active
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+            : 'bg-[var(--content)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'
+        }">
+        <span class="font-mono">${l.short}</span>
+        <span>${l.name}</span>
+      </button>`;
+    }).join('');
+
+    // Dialect dropdown
+    const langObj = LANGUAGES[state.lang];
+    const sel = document.getElementById('dialectSelect');
+    sel.innerHTML = langObj.dialects.map(d =>
+      `<option value="${d.code}" ${d.code === state.dialect ? 'selected' : ''}>${d.label}</option>`
+    ).join('');
+
+    // Speed toggle
+    const speedBtn = document.getElementById('speedToggleBtn');
+    const speedDot = document.getElementById('speedDot');
+    const speedLbl = document.getElementById('speedLabel');
+    speedBtn.className = `flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+      state.slowSpeed
+        ? 'tint-warning border-warning-soft text-[var(--warning)]'
+        : 'border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)]'
+    }`;
+    speedDot.style.backgroundColor = state.slowSpeed ? 'var(--warning)' : 'var(--muted-foreground)';
+    speedLbl.textContent = state.slowSpeed ? '0.75× Slow' : '1.0× Natural';
+
+    // Gender cues toggle
+    const gBtn = document.getElementById('genderToggleBtn');
+    const gDot = document.getElementById('genderDot');
+    const gLbl = document.getElementById('genderLabel');
+    const cuePrefix = state.lang === 'de' ? 'DE Cues' : `${langObj.short} Cues`;
+    gBtn.className = `flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+      state.genderCues && langObj.hasGender
+        ? 'tint-primary border-primary-soft text-[var(--primary)]'
+        : 'border-[var(--border)] bg-[var(--content)] text-[var(--foreground)] hover:border-[var(--primary)]'
+    }`;
+    gDot.style.backgroundColor = (state.genderCues && langObj.hasGender) ? 'var(--primary)' : 'var(--muted-foreground)';
+    gLbl.textContent = langObj.hasGender
+      ? `${cuePrefix}: ${state.genderCues ? 'On' : 'Off'}`
+      : 'Gender: N/A (EN)';
+  }
+
+  function renderMainTabs() {
+    const tabs = [
+      { id: 'grid', label: '1. 2×2 Immersion Grid', sub: 'Core Lesson' },
+      { id: 'phoneme', label: '2. Phoneme Studio', sub: 'Local TruAccent' },
+      { id: 'camera', label: '3. Camera Immersion', sub: 'Apple Vision' },
+      { id: 'roleplay', label: '4. Milestone Roleplay', sub: 'i+1 Dialogue' }
+    ];
+    document.getElementById('mainTabs').innerHTML = tabs.map(t => {
+      const active = state.activeTab === t.id;
+      return `<button type="button" data-tab="${t.id}" role="tab" aria-selected="${active}"
+        class="px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition flex items-center gap-2 border ${
+          active
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+            : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--card-border)] hover:text-[var(--foreground)]'
+        }">
+        <span>${t.label}</span>
+      </button>`;
+    }).join('');
+  }
+
+  // =========================================================================
+  // 12. TAB 1 RENDERER — 2x2 IMMERSION GRID
+  // =========================================================================
+  function renderGridTab() {
+    const drills = GRID_DRILLS[state.lang];
+    const drill = drills[state.drillIndex] || drills[0];
+    const langObj = LANGUAGES[state.lang];
+
+    // Highlight key token at Hint Level >= 1
+    let promptHtml = formatWithGenderCues(drill.prompt);
+    if (state.hintLevel >= 1) {
+      const tokens = drill.highlightToken.split('·').map(s => s.trim());
+      tokens.forEach(tok => {
+        const esc = escapeHtml(tok);
+        if (promptHtml.includes(esc)) {
+          promptHtml = promptHtml.replace(esc, `<mark class="px-1.5 py-0.5 rounded tint-warning text-[var(--foreground)] font-bold">${esc}</mark>`);
+        }
+      });
+    }
+
+    // Dim 1 distractor at Hint Level >= 1
+    const dimmedCardId = state.hintLevel >= 1
+      ? drill.cards.find(c => c.id !== drill.targetCardId && c.id !== state.selectedCardId)?.id
+      : null;
+
+    // Gender Legend if active
+    const genderLegend = (state.genderCues && langObj.hasGender)
+      ? `<div class="flex flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)]">
+           <span class="font-medium">${langObj.genderNote}</span>
+         </div>`
+      : '';
+
+    // Progressive Hint Ladder output
+    let hintBanner = '';
+    if (state.hintLevel >= 1 || state.emergencyPeek) {
+      hintBanner = `<div class="rounded-xl p-3 bg-[var(--content)] border border-[var(--card-border)] space-y-1.5 animate-pop text-xs">
+        ${state.hintLevel >= 1 ? `<div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-md tint-warning text-[var(--warning)] font-semibold">Hint 1</span><span>Key contrast highlighted & played at 0.75× articulated speed (1 distractor dimmed).</span></div>` : ''}
+        ${state.hintLevel >= 2 ? `<div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-md tint-primary text-[var(--primary)] font-semibold">Hint 2 (L2)</span><span class="font-medium text-[var(--foreground)]">${escapeHtml(drill.hint2Target)}</span></div>` : ''}
+        ${state.emergencyPeek ? `<div class="flex items-center gap-2"><span class="px-2 py-0.5 rounded-md tint-error text-[var(--error)] font-semibold">Emergency Peek (L1)</span><span class="text-[var(--foreground)] font-medium">${escapeHtml(drill.l1Gloss)}</span></div>` : ''}
+      </div>`;
+    }
+
+    // FoundationModels Contrast Repair Micro-Card (on wrong tap)
+    let repairHtml = '';
+    if (state.repairDrill) {
+      const r = state.repairDrill;
+      repairHtml = `
+      <div class="rounded-2xl p-3.5 sm:p-4 border-2 border-warning-soft tint-warning space-y-3 animate-pop">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2.5 py-0.5 rounded-full bg-[var(--warning)] text-[var(--primary-foreground)] text-xs font-bold">FoundationModels Contrast Repair</span>
+            <span class="text-xs font-mono text-[var(--foreground)]">SceneGraphTool(axis: "${r.axis}") · 142 ms · Verified ✓</span>
+          </div>
+          ${r.solved ? `<span class="px-2.5 py-0.5 rounded-full tint-success text-[var(--success)] border border-success-soft text-xs font-bold">Contrast Mastered ✓</span>` : ''}
+        </div>
+
+        <p class="text-xs sm:text-sm font-medium text-[var(--foreground)]">
+          ${escapeHtml(r.microHint)}
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          ${[
+            { tag: 'What you tapped (Contrast A)', card: r.wrongCard, isTarget: false },
+            { tag: 'Target sentence (Contrast B — Tap to confirm)', card: r.targetCard, isTarget: true }
+          ].map(item => `
+            <div class="bg-[var(--card)] border ${item.isTarget && r.solved ? 'border-success-soft ring-2 ring-[var(--success)]' : 'border-[var(--border)]'} rounded-xl p-2.5 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold ${item.isTarget ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'}">${item.tag}</span>
+                <button type="button" data-speak="${escapeHtml(item.card.sentence)}" class="px-2 py-1 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs font-medium hover:border-[var(--primary)]">Listen</button>
+              </div>
+              <div class="max-w-[240px] mx-auto">${renderSceneSVG(item.card.scene)}</div>
+              <p class="text-xs font-semibold text-center text-[var(--foreground)]">${formatWithGenderCues(item.card.sentence)}</p>
+              ${item.isTarget && !r.solved ? `<button type="button" id="solveRepairBtn" class="w-full py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">Tap Target Match → Resume 2×2 Grid</button>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      </div>`;
+    }
+
+    // Success banner
+    const successHtml = state.gridStatus === 'correct'
+      ? `<div class="rounded-xl p-3 tint-success border border-success-soft flex flex-wrap items-center justify-between gap-2 animate-pop">
+           <div class="flex items-center gap-2 text-xs sm:text-sm font-semibold text-[var(--success)]">
+             <span>✓ Exact Match!</span>
+             <span class="text-[var(--foreground)] font-normal">FSRS interval updated · Streak ${state.streak}</span>
+           </div>
+           <button type="button" id="nextDrillBtn" class="px-3 py-1.5 rounded-lg bg-[var(--success)] text-[var(--primary-foreground)] text-xs font-semibold">
+             ${state.drillIndex === 0 ? 'Next Minimal-Pair Drill →' : 'Replay Drill 1 ↺'}
+           </button>
+         </div>`
+      : '';
+
+    return `
+    <div class="space-y-4">
+      <!-- Drill Switcher & FSRS Row -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${drills.map((d, idx) => `
+            <button type="button" data-drill-idx="${idx}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+              idx === state.drillIndex
+                ? 'tint-primary border-primary-soft text-[var(--primary)]'
+                : 'bg-[var(--content)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+            }">${d.title}</button>
+          `).join('')}
+        </div>
+        <span class="text-xs font-mono px-2.5 py-1 rounded-lg bg-[var(--content)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${drill.fsrs}</span>
+      </div>
+
+      <!-- Prompt & Audio Bar -->
+      <div class="rounded-2xl p-4 bg-[var(--content)] border border-[var(--card-border)] space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1 min-w-0">
+            <span class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Listen &amp; Match Scene (Zero Translation)</span>
+            <p class="text-base sm:text-xl font-bold text-[var(--foreground)] leading-snug">${promptHtml}</p>
+          </div>
+          <button type="button" id="playGridAudioBtn" class="flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold shrink-0 hover:opacity-95 transition">
+            <span>Speak</span>
+            ${waveformSVG('gridWave')}
+          </button>
+        </div>
+
+        ${genderLegend}
+
+        <!-- Progressive Hint Ladder Controls -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--card-border)]">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="hintStepBtn" class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)] transition">
+              ${state.hintLevel === 0 ? 'Hint 1: Focus + 0.75× Audio' : state.hintLevel === 1 ? 'Hint 2: Target Example (L2)' : 'Hints Active (2/2)'}
+            </button>
+            <button type="button" id="emergencyPeekBtn" class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
+              ${state.emergencyPeek ? 'Hide L1 Peek' : 'Emergency Peek (L1 Gloss)'}
+            </button>
+          </div>
+          <span class="text-xs text-[var(--muted-foreground)]">Tip: Tap a wrong photo to trigger FoundationModels Repair</span>
+        </div>
+      </div>
+
+      ${hintBanner}
+      ${successHtml}
+      ${repairHtml}
+
+      <!-- 2x2 Minimal-Pair Visual Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        ${drill.cards.map((card, i) => {
+          const isPicked = state.selectedCardId === card.id;
+          const isCorrect = state.gridStatus === 'correct' && card.id === drill.targetCardId;
+          const isWrong = isPicked && state.gridStatus === 'wrong';
+          const isDimmed = dimmedCardId === card.id && !isPicked;
+          const cardText = (state.dialect === 'es-MX' && card.mxSentence) ? card.mxSentence : card.sentence;
+
+          let ring = 'border-[var(--border)] hover:border-[var(--primary)]';
+          if (isCorrect) ring = 'border-success-soft ring-2 ring-[var(--success)] tint-success';
+          else if (isWrong) ring = 'border-error-soft ring-2 ring-[var(--error)] tint-error';
+
+          return `<button type="button" data-grid-card="${card.id}"
+            class="scene-card text-left rounded-2xl p-2.5 bg-[var(--content)] border-2 ${ring} ${isDimmed ? 'opacity-45' : ''} space-y-2 focus:outline-none">
+            <div class="relative">
+              ${renderSceneSVG(card.scene)}
+              <span class="absolute top-2 right-2 w-6 h-6 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-bold flex items-center justify-center text-[var(--foreground)]">${String.fromCharCode(65 + i)}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 px-1">
+              <span class="text-xs font-medium text-[var(--foreground)]">
+                ${(isCorrect || isWrong || state.gridStatus === 'correct') ? formatWithGenderCues(cardText) : 'Tap to select matching scene'}
+              </span>
+              ${isCorrect ? '<span class="text-xs font-bold text-[var(--success)] shrink-0">✓ Match</span>' : ''}
+              ${isWrong ? '<span class="text-xs font-bold text-[var(--error)] shrink-0">✗ Contrast</span>' : ''}
+            </div>
+          </button>`;
+        }).join('')}
+      </div>
+    </div>`;
+  }
+
+  // =========================================================================
+  // 13. TAB 2 RENDERER — PHONEME STUDIO ("LOCAL TRUACCENT")
+  // =========================================================================
+  function renderPhonemeTab() {
+    const traps = PHONEME_LAB[state.lang];
+    const trap = traps[state.phonemeDrillIndex] || traps[0];
+    const isNative = state.attemptMode === 'native';
+
+    const scores = trap.phonemes.map(p => isNative ? p.nativeGop : p.mistakeGop);
+    const overallScore = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
+    const overallTone = overallScore >= 85 ? 'var(--success)' : overallScore >= 68 ? 'var(--warning)' : 'var(--error)';
+
+    const selIdx = Math.min(state.selectedPhonemeIdx, trap.phonemes.length - 1);
+    const selPhoneme = trap.phonemes[selIdx];
+    const selScore = isNative ? selPhoneme.nativeGop : selPhoneme.mistakeGop;
+
+    // Bar chart scaling
+    const maxBar = Math.max(trap.targetMetric, trap.nativeVal, trap.mistakeVal) * 1.12;
+    const targetPct = Math.round((trap.targetMetric / maxBar) * 100);
+    const userVal = isNative ? trap.nativeVal : trap.mistakeVal;
+    const userPct = Math.round((userVal / maxBar) * 100);
+
+    return `
+    <div class="space-y-4">
+      <!-- Trap Selector + Attempt Mode Switcher -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${traps.map((t, idx) => `
+            <button type="button" data-phoneme-idx="${idx}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+              idx === state.phonemeDrillIndex
+                ? 'tint-primary border-primary-soft text-[var(--primary)]'
+                : 'bg-[var(--content)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+            }">${t.label}</button>
+          `).join('')}
+        </div>
+
+        <div class="inline-flex rounded-xl p-1 bg-[var(--content)] border border-[var(--border)]">
+          <button type="button" data-attempt="mistake" class="px-3 py-1 rounded-lg text-xs font-semibold transition ${
+            !isNative ? 'bg-[var(--error)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+          }">Common L1 Mistake</button>
+          <button type="button" data-attempt="native" class="px-3 py-1 rounded-lg text-xs font-semibold transition ${
+            isNative ? 'bg-[var(--success)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+          }">Near-Native Attempt</button>
+        </div>
+      </div>
+
+      <!-- Target Utterance + Simulated Dual-Feed Mic Panel -->
+      <div class="rounded-2xl p-4 bg-[var(--content)] border border-[var(--card-border)] space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-semibold uppercase tracking-wide text-[var(--muted-foreground)]">Local TruAccent · Dual-Feed Core ML CTC</span>
+              <span class="text-xs font-mono px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">${trap.ipa}</span>
+            </div>
+            <p class="text-base sm:text-xl font-bold text-[var(--foreground)]">${escapeHtml(trap.sentence)}</p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button type="button" id="playTargetPhonemeBtn" class="px-3.5 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)] flex items-center gap-2">
+              <span>Native Model</span>
+              ${waveformSVG('phonemeTargetWave')}
+            </button>
+            <button type="button" id="simSpeakBtn" class="px-4 py-2 rounded-xl ${state.isRecording ? 'bg-[var(--error)]' : 'bg-[var(--primary)]'} text-[var(--primary-foreground)] text-xs font-semibold flex items-center gap-2">
+              <span>${state.isRecording ? 'Listening (PCM 16k)...' : 'Simulate Speak'}</span>
+              ${waveformSVG('micWave')}
+            </button>
+          </div>
+        </div>
+
+        ${state.liveTranscript ? `
+        <div class="rounded-xl px-3 py-2 bg-[var(--card)] border border-[var(--border)] text-xs flex items-center justify-between gap-2">
+          <span class="text-[var(--muted-foreground)]">SpeechAnalyzer volatile transcript:</span>
+          <span class="font-semibold text-[var(--foreground)]">“${escapeHtml(state.liveTranscript)}”</span>
+        </div>` : ''}
+
+        <!-- Clickable Minimal-Pair Contrast Syllables -->
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--card-border)]">
+          <span class="text-xs text-[var(--muted-foreground)] font-medium">Audio Contrast Pairs:</span>
+          ${trap.minimalPairButtons.map(b => `
+            <button type="button" data-speak="${escapeHtml(b.speak)}" class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-mono font-medium text-[var(--foreground)] hover:border-[var(--primary)] transition">
+              ▶ ${escapeHtml(b.text)}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- Phoneme-by-Phoneme Traffic-Light GOP Pills -->
+      <div class="rounded-2xl p-4 bg-[var(--content)] border border-[var(--card-border)] space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-[var(--foreground)]">Phoneme-by-Phoneme GOP Alignment</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Tap any IPA pill to hear the syllable and inspect acoustic diagnosis</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-[var(--muted-foreground)]">Composite Score</span>
+            <span class="px-3 py-1 rounded-full text-sm font-bold font-mono tabular-nums" style="background: color-mix(in srgb, ${overallTone} 16%, transparent); color: ${overallTone};">${overallScore} / 100</span>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          ${trap.phonemes.map((p, i) => {
+            const sc = isNative ? p.nativeGop : p.mistakeGop;
+            const toneClass = sc >= 85
+              ? 'tint-success border-success-soft text-[var(--success)]'
+              : sc >= 65
+              ? 'tint-warning border-warning-soft text-[var(--warning)]'
+              : 'tint-error border-error-soft text-[var(--error)]';
+            const selectedRing = i === selIdx ? 'ring-2 ring-[var(--primary)]' : '';
+            return `<button type="button" data-gop-idx="${i}"
+              class="px-3 py-2 rounded-xl border ${toneClass} ${selectedRing} text-center min-w-[66px] transition">
+              <div class="text-sm font-mono font-bold">/${p.sym}/</div>
+              <div class="text-xs font-medium opacity-90">${escapeHtml(p.word)}</div>
+              <div class="text-xs font-mono tabular-nums font-bold">${sc}%</div>
+            </button>`;
+          }).join('')}
+        </div>
+
+        <!-- Selected Phoneme Inspector -->
+        <div class="rounded-xl p-3 bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="space-y-0.5">
+            <div class="font-semibold text-[var(--foreground)]">
+              Target <span class="font-mono">/${selPhoneme.sym}/</span> in “${escapeHtml(selPhoneme.word)}” ·
+              Detected: <span class="font-mono font-bold" style="color: ${selScore >= 85 ? 'var(--success)' : selScore >= 65 ? 'var(--warning)' : 'var(--error)'}">/${isNative ? selPhoneme.sym : selPhoneme.detMistake}/</span> (${selScore}%)
+            </div>
+            <p class="text-[var(--muted-foreground)]">${escapeHtml(selPhoneme.note)}</p>
+          </div>
+          <button type="button" data-speak="${escapeHtml(selPhoneme.play)}" class="px-3 py-1.5 rounded-lg tint-primary text-[var(--primary)] border border-primary-soft font-semibold shrink-0">Hear “${escapeHtml(selPhoneme.word)}”</button>
+        </div>
+      </div>
+
+      <!-- Duration / Formant / Stress Comparison Bar Chart + 1-Sentence Articulation Cue -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div class="rounded-2xl p-4 bg-[var(--content)] border border-[var(--card-border)] space-y-3">
+          <h3 class="text-xs font-bold uppercase tracking-wide text-[var(--muted-foreground)]">${escapeHtml(trap.metricTitle)}</h3>
+          <div class="space-y-2.5">
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs">
+                <span class="font-medium text-[var(--foreground)]">Native Target Benchmark</span>
+                <span class="font-mono tabular-nums font-semibold text-[var(--foreground)]">${trap.targetMetric}${trap.metricUnit}</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-[var(--border)] overflow-hidden">
+                <div class="h-full rounded-full" style="width: ${targetPct}%; background-color: var(--chart-1);"></div>
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between text-xs">
+                <span class="font-medium text-[var(--foreground)]">Your Utterance (${isNative ? 'Near-Native' : 'L1 Mistake'})</span>
+                <span class="font-mono tabular-nums font-semibold" style="color: ${isNative ? 'var(--success)' : 'var(--error)'};">${userVal}${trap.metricUnit}</span>
+              </div>
+              <div class="w-full h-3 rounded-full bg-[var(--border)] overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-300" style="width: ${userPct}%; background-color: ${isNative ? 'var(--success)' : 'var(--error)'};"></div>
+              </div>
+            </div>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">${escapeHtml(isNative ? trap.nativeRatioLabel : trap.mistakeRatioLabel)}</p>
+        </div>
+
+        <div class="rounded-2xl p-4 border ${isNative ? 'tint-success border-success-soft' : 'tint-warning border-warning-soft'} flex flex-col justify-between gap-2">
+          <div class="space-y-1.5">
+            <span class="text-xs font-bold uppercase tracking-wide ${isNative ? 'text-[var(--success)]' : 'text-[var(--warning)]'}">
+              ${isNative ? 'Acoustic Coach · Confirmed ✓' : '1-Sentence Articulation Cue'}
+            </span>
+            <p class="text-sm font-medium text-[var(--foreground)] leading-relaxed">
+              ${escapeHtml(isNative ? trap.cueNative : trap.cueMistake)}
+            </p>
+          </div>
+          <div class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--card-border)]">
+            Computed locally via Core ML int8 CTC + Accelerate/vDSP · Zero cloud upload
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // =========================================================================
+  // 14. TAB 3 RENDERER — LIVE CAMERA IMMERSION
+  // =========================================================================
+  function renderCameraTab() {
+    const sceneObj = CAMERA_SCENES[state.cameraScene];
+    const langDrill = sceneObj.drills[state.lang];
+
+    return `
+    <div class="space-y-4">
+      <!-- Real-World Scene Selector -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          ${Object.values(CAMERA_SCENES).map(s => `
+            <button type="button" data-cam-scene="${s.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+              s.id === state.cameraScene
+                ? 'tint-primary border-primary-soft text-[var(--primary)]'
+                : 'bg-[var(--content)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+            }">${s.name}</button>
+          `).join('')}
+        </div>
+        <span class="text-xs font-mono text-[var(--muted-foreground)]">Apple Vision + YOLOv11n (~6 MB · 90 MB RAM)</span>
+      </div>
+
+      <!-- Simulated iPhone 15 Pro Max Viewfinder -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        <div class="lg:col-span-7 space-y-2.5">
+          <div class="relative rounded-2xl overflow-hidden border-2 border-[var(--border)] bg-[var(--content)] p-2">
+            <div class="relative">
+              ${renderCameraViewfinderSVG(state.cameraScene, state.cameraScanned)}
+              ${state.cameraScanning ? '<div class="scan-laser"></div>' : ''}
+              <div class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] text-xs font-mono font-semibold text-[var(--foreground)] opacity-95">
+                AVFoundation · 48MP Wide · ${state.cameraScanned ? `${sceneObj.latencyMs} ms` : 'Live Preview'}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="scanCameraBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-semibold hover:opacity-95 transition">
+              ${state.cameraScanning ? 'Scanning with Apple Vision + YOLOv11n...' : state.cameraScanned ? 'Re-Scan Scene (Apple Vision + YOLOv11n)' : 'Scan Scene (Apple Vision + YOLOv11n)'}
+            </button>
+            ${state.cameraScanned ? `
+              <button type="button" id="toggleCamJsonBtn" class="py-2.5 px-3 rounded-xl bg-[var(--content)] border border-[var(--border)] text-xs font-mono font-medium text-[var(--foreground)]">
+                ${state.cameraShowJson ? 'Hide JSON' : 'Scene JSON'}
+              </button>` : ''}
+          </div>
+        </div>
+
+        <!-- Detection Output & Spatial Relation Graph -->
+        <div class="lg:col-span-5 rounded-2xl p-3.5 bg-[var(--content)] border border-[var(--card-border)] space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wide text-[var(--muted-foreground)]">Spatial Scene Graph</h2>
+            <span class="text-xs font-mono ${state.cameraScanned ? 'text-[var(--success)] font-semibold' : 'text-[var(--muted-foreground)]'}">
+              ${state.cameraScanned ? `Done in ${sceneObj.latencyMs} ms` : 'Waiting for scan'}
+            </span>
+          </div>
+
+          ${state.cameraScanned ? `
+            <div class="space-y-2 animate-pop">
+              <div class="flex flex-wrap gap-1.5">
+                ${sceneObj.relations.map(rel => `
+                  <span class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-mono text-[var(--foreground)]">${escapeHtml(rel)}</span>
+                `).join('')}
+              </div>
+
+              ${state.cameraShowJson ? `
+                <pre class="p-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-mono text-[var(--code-foreground)] overflow-x-auto whitespace-pre-wrap">${escapeHtml(sceneObj.jsonPreview)}</pre>
+              ` : ''}
+
+              <div class="rounded-xl p-3 tint-primary border border-primary-soft space-y-1.5">
+                <span class="text-xs font-semibold text-[var(--primary)]">FoundationModels + LexiconTool (${LANGUAGES[state.lang].name})</span>
+                <p class="text-sm font-bold text-[var(--foreground)]">${formatWithGenderCues(langDrill.prompt)}</p>
+                <button type="button" data-speak="${escapeHtml(langDrill.prompt)}" class="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">▶ Hear Target Sentence</button>
+              </div>
+            </div>
+          ` : `
+            <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              Tap <strong>Scan Scene</strong> to run Apple Vision + lightweight YOLOv11n bounding boxes (&lt;80 ms, ~90 MB RAM). Verba will extract objects &amp; spatial relations, map them to verified <strong>${LANGUAGES[state.lang].name}</strong> vocabulary, and build an instant 2×2 Rosetta drill below.
+            </p>
+          `}
+        </div>
+      </div>
+
+      <!-- Generated Live 2x2 Minimal-Pair Drill -->
+      ${state.cameraScanned ? `
+      <div class="space-y-3 pt-2 border-t border-[var(--card-border)] animate-pop">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-[var(--foreground)]">Generated 2×2 Camera Immersion Drill (${LANGUAGES[state.lang].name})</h3>
+            <p class="text-xs text-[var(--muted-foreground)]">Find the card matching: <strong class="text-[var(--foreground)]">“${escapeHtml(langDrill.prompt)}”</strong></p>
+          </div>
+          ${state.cameraPickedId === 'live'
+            ? `<span class="px-3 py-1 rounded-full tint-success border border-success-soft text-[var(--success)] text-xs font-bold">✓ Matched Your Live Photo!</span>`
+            : state.cameraPickedId
+            ? `<span class="px-3 py-1 rounded-full tint-error border border-error-soft text-[var(--error)] text-xs font-bold">✗ Contrasting Bank Scene — Try Again</span>`
+            : ''}
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          ${langDrill.cards.map(c => {
+            const picked = state.cameraPickedId === c.id;
+            const ok = picked && c.isLive;
+            const bad = picked && !c.isLive;
+            return `<button type="button" data-cam-card="${c.id}"
+              class="scene-card text-left rounded-2xl p-2 bg-[var(--content)] border-2 ${
+                ok ? 'border-success-soft ring-2 ring-[var(--success)]'
+                : bad ? 'border-error-soft ring-2 ring-[var(--error)]'
+                : 'border-[var(--border)] hover:border-[var(--primary)]'
+              } space-y-1.5">
+              <div class="relative">
+                ${renderSceneSVG(c.scene)}
+                <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md text-xs font-bold ${
+                  c.isLive
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--border)]'
+                }">${c.isLive ? 'LIVE PHOTO' : 'SCENE BANK'}</span>
+              </div>
+              <p class="text-xs font-medium text-[var(--foreground)] px-1 leading-snug">${formatWithGenderCues(c.sentence)}</p>
+            </button>`;
+          }).join('')}
+        </div>
+      </div>` : ''}
+    </div>`;
+  }
+
+  // =========================================================================
+  // 15. TAB 4 RENDERER — MILESTONE ROLEPLAY (i+1 DIALOGUE)
+  // =========================================================================
+  function renderRoleplayTab() {
+    const rp = ROLEPLAY_DATA[state.lang];
+    let settingTitle = rp.setting;
+    if (state.dialect === 'fr-CA' && rp.settingCA) settingTitle = rp.settingCA;
+    if (state.dialect === 'es-MX' && rp.settingMX) settingTitle = rp.settingMX;
+    if (state.dialect === 'de-AT' && rp.settingAT) settingTitle = rp.settingAT;
+    if (state.dialect === 'en-GB' && rp.settingGB) settingTitle = rp.settingGB;
+
+    const tokPct = Math.min(100, Math.round((state.tokens / state.maxTokens) * 100));
+    const currentTurn = rp.turns[state.rpStep] || null;
+    const isComplete = state.rpStep >= rp.turns.length;
+
+    return `
+    <div class="space-y-4">
+      <!-- Scenario Header & Visual Frame Progression -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center rounded-2xl p-3.5 bg-[var(--content)] border border-[var(--card-border)]">
+        <div class="md:col-span-5">
+          ${renderRoleplaySceneSVG(state.lang, Math.min(2, state.rpStep))}
+        </div>
+        <div class="md:col-span-7 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-2.5 py-0.5 rounded-full tint-primary border border-primary-soft text-[var(--primary)] text-xs font-semibold">Milestone Roleplay · i+1</span>
+            <button type="button" id="resetRoleplayBtn" class="text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] underline">Restart Scenario</button>
+          </div>
+          <h2 class="text-base font-bold text-[var(--foreground)]">${escapeHtml(settingTitle)}</h2>
+          <p class="text-xs text-[var(--muted-foreground)]"><strong>Character:</strong> ${escapeHtml(rp.npcName)} · <strong>Goal:</strong> ${escapeHtml(rp.objective)}</p>
+
+          <!-- New i+1 Word Chip -->
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <span class="text-xs font-semibold text-[var(--muted-foreground)]">i+1 Target Word:</span>
+            <button type="button" data-speak="${escapeHtml(rp.newWord.word)}" class="px-2.5 py-1 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)]">
+              ▶ ${escapeHtml(rp.newWord.word)} <span class="text-[var(--muted-foreground)] font-normal">(${escapeHtml(rp.newWord.gloss)})</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4K Context Window Gauge + Auto-Compaction Control -->
+      <div class="rounded-xl p-3 bg-[var(--content)] border border-[var(--card-border)] flex flex-wrap items-center justify-between gap-3">
+        <div class="flex-1 min-w-[200px] space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-[var(--foreground)]">FoundationModels 4K Context Window (Compacts &gt; 68%)</span>
+            <span class="font-mono tabular-nums font-semibold text-[var(--foreground)]">${state.tokens.toLocaleString()} / 4,096 tok (${tokPct}%)</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-[var(--border)] overflow-hidden relative">
+            <div class="h-full rounded-full transition-all duration-300" style="width: ${tokPct}%; background-color: ${tokPct >= 65 ? 'var(--warning)' : 'var(--primary)'};"></div>
+            <div class="absolute top-0 bottom-0 w-0.5 bg-[var(--error)]" style="left: 68%;" title="68% Auto-Compaction Threshold"></div>
+          </div>
+        </div>
+        <button type="button" id="simCompactionBtn" class="px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)] shrink-0">
+          Simulate +1,200 tok (Test Compactor)
+        </button>
+      </div>
+
+      ${state.rpCompactedCount > 0 ? `
+        <div class="rounded-xl px-3.5 py-2.5 tint-primary border border-primary-soft text-xs flex flex-wrap items-center justify-between gap-2 animate-pop">
+          <span><strong>Auto-Compaction Triggered (${state.rpCompactedCount}×):</strong> Prior turns compressed into a 54-token summary; fresh <code class="font-mono">LanguageModelSession</code> spawned with zero memory loss.</span>
+        </div>
+      ` : ''}
+
+      <!-- Dialogue Transcript -->
+      <div class="space-y-2.5">
+        ${state.rpMessages.map(m => {
+          if (m.role === 'user') {
+            return `<div class="flex justify-end animate-pop">
+              <div class="max-w-[85%] rounded-2xl rounded-br-sm px-3.5 py-2.5 bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-medium">
+                ${escapeHtml(m.text)}
+              </div>
+            </div>`;
+          }
+          return `<div class="flex flex-col items-start gap-1.5 animate-pop">
+            ${m.recast ? `
+              <div class="max-w-[90%] rounded-xl px-3 py-2 tint-warning border border-warning-soft text-xs space-y-0.5">
+                <span class="font-bold text-[var(--warning)]">FoundationModels Gentle Recast (recastCorrection):</span>
+                <div class="font-semibold text-[var(--foreground)]">${escapeHtml(m.recast)}</div>
+              </div>
+            ` : ''}
+            <div class="max-w-[90%] rounded-2xl rounded-bl-sm px-3.5 py-2.5 bg-[var(--content)] border border-[var(--border)] space-y-1.5">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-xs font-semibold text-[var(--muted-foreground)]">${escapeHtml(rp.npcName)}</span>
+                <button type="button" data-speak="${escapeHtml(m.text)}" class="text-xs font-semibold text-[var(--primary)] hover:underline">▶ Listen</button>
+              </div>
+              <p class="text-xs sm:text-sm font-medium text-[var(--foreground)] leading-relaxed">${formatWithGenderCues(m.text)}</p>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+
+      <!-- Structured @Generable Output Inspector -->
+      ${state.rpLastMeta ? `
+        <div class="rounded-xl p-2.5 bg-[var(--content)] border border-[var(--card-border)] text-xs font-mono text-[var(--muted-foreground)] flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>@Generable MilestoneReply:</span>
+          <span>nextSceneId: <strong class="text-[var(--foreground)]">"${state.rpLastMeta.nextSceneId}"</strong></span>
+          <span>objectiveMet: <strong class="text-[var(--foreground)]">${state.rpLastMeta.objectiveMet}</strong></span>
+          <span>recastCorrection: <strong class="text-[var(--foreground)]">${state.rpLastMeta.recastCorrection ? 'present' : 'nil'}</strong></span>
+        </div>
+      ` : ''}
+
+      <!-- Reply Options or Completion Banner -->
+      ${isComplete ? `
+        <div class="rounded-2xl p-4 tint-success border border-success-soft flex flex-wrap items-center justify-between gap-3 animate-pop">
+          <div class="space-y-0.5">
+            <div class="text-sm font-bold text-[var(--success)]">✓ Milestone Objective Completed!</div>
+            <p class="text-xs text-[var(--foreground)]">FSRS dialogue mastery recorded locally · Try another EFIGS language above or restart to test recasts.</p>
+          </div>
+          <button type="button" id="resetRoleplayBtn2" class="px-3.5 py-2 rounded-xl bg-[var(--success)] text-[var(--primary-foreground)] text-xs font-semibold">Play Again</button>
+        </div>
+      ` : `
+        <div class="space-y-2.5 pt-2 border-t border-[var(--card-border)]">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">Choose a reply (or test a grammar recast):</div>
+          <div class="grid grid-cols-1 gap-2">
+            ${currentTurn.options.map((opt, idx) => `
+              <button type="button" data-rp-opt="${idx}"
+                class="text-left px-3.5 py-2.5 rounded-xl bg-[var(--content)] border ${opt.isMistake ? 'border-warning-soft hover:border-[var(--warning)]' : 'border-[var(--border)] hover:border-[var(--primary)]'} transition flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs sm:text-sm font-medium text-[var(--foreground)]">${escapeHtml(opt.text)}</span>
+                ${opt.isMistake ? `<span class="px-2 py-0.5 rounded-md tint-warning text-[var(--warning)] text-xs font-bold shrink-0">${escapeHtml(opt.mistakeLabel)}</span>` : ''}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- Custom Free-Text Reply Input -->
+          <form id="rpCustomForm" class="flex items-center gap-2 pt-1">
+            <input id="rpCustomInput" type="text" placeholder="Or type your own ${LANGUAGES[state.lang].name} reply..."
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold shrink-0">Send</button>
+          </form>
+        </div>
+      `}
+    </div>`;
+  }
+
+  // =========================================================================
+  // 16. MAIN RENDER & EVENT WIRING
+  // =========================================================================
+  function render() {
+    renderHeaderControls();
+    renderMainTabs();
+    updateTelemetryForTab();
+
+    const container = document.getElementById('tabContent');
+    if (state.activeTab === 'grid') container.innerHTML = renderGridTab();
+    else if (state.activeTab === 'phoneme') container.innerHTML = renderPhonemeTab();
+    else if (state.activeTab === 'camera') container.innerHTML = renderCameraTab();
+    else container.innerHTML = renderRoleplayTab();
+
+    bindDynamicEvents();
+  }
+
+  function advanceTokens(delta) {
+    state.tokens += delta;
+    if (state.tokens > Math.round(state.maxTokens * 0.68)) {
+      state.rpCompactedCount += 1;
+      state.tokens = 960; // Compacted summary (~54 tok) + system/tool schema + last 3 turns
+      state.fmState = 'Compacted → Fresh Session';
+      state.fmLatency = 164;
+    } else {
+      state.fmLatency = 128 + Math.floor(Math.random() * 28);
+    }
+  }
+
+  function bindDynamicEvents() {
+    // Language switcher
+    document.querySelectorAll('[data-lang]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextLang = btn.getAttribute('data-lang');
+        if (nextLang === state.lang) return;
+        state.lang = nextLang;
+        state.dialect = LANGUAGES[nextLang].dialects[0].code;
+        state.drillIndex = 0;
+        state.hintLevel = 0;
+        state.emergencyPeek = false;
+        state.gridStatus = null;
+        state.selectedCardId = null;
+        state.repairDrill = null;
+        state.phonemeDrillIndex = 0;
+        state.selectedPhonemeIdx = 1;
+        state.liveTranscript = '';
+        state.cameraPickedId = null;
+        resetRoleplayForLang();
+        render();
+      });
+    });
+
+    // Main tab switcher
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.getAttribute('data-tab');
+        render();
+      });
+    });
+
+    // Generic data-speak buttons
+    document.querySelectorAll('[data-speak]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        speakText(btn.getAttribute('data-speak'));
+      });
+    });
+
+    // --- TAB 1 EVENTS ---
+    if (state.activeTab === 'grid') {
+      const drill = GRID_DRILLS[state.lang][state.drillIndex];
+
+      document.querySelectorAll('[data-drill-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.drillIndex = Number(btn.getAttribute('data-drill-idx'));
+          state.hintLevel = 0;
+          state.emergencyPeek = false;
+          state.gridStatus = null;
+          state.selectedCardId = null;
+          state.repairDrill = null;
+          render();
+        });
+      });
+
+      const playBtn = document.getElementById('playGridAudioBtn');
+      if (playBtn) playBtn.addEventListener('click', () => speakText(drill.prompt, false, 'gridWave'));
+
+      const hintBtn = document.getElementById('hintStepBtn');
+      if (hintBtn) hintBtn.addEventListener('click', () => {
+        if (state.hintLevel < 2) state.hintLevel += 1;
+        render();
+        if (state.hintLevel === 1) speakText(drill.prompt, true, 'gridWave');
+      });
+
+      const peekBtn = document.getElementById('emergencyPeekBtn');
+      if (peekBtn) peekBtn.addEventListener('click', () => {
+        state.emergencyPeek = !state.emergencyPeek;
+        render();
+      });
+
+      document.querySelectorAll('[data-grid-card]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-grid-card');
+          state.selectedCardId = id;
+          if (id === drill.targetCardId) {
+            state.gridStatus = 'correct';
+            state.repairDrill = null;
+            state.streak += 1;
+            playChime('success');
+            render();
+            speakText(drill.prompt, false, 'gridWave');
+          } else {
+            state.gridStatus = 'wrong';
+            const wrongCard = drill.cards.find(c => c.id === id);
+            const targetCard = drill.cards.find(c => c.id === drill.targetCardId);
+            state.repairDrill = {
+              wrongCard,
+              targetCard,
+              microHint: drill.repairMicroHint,
+              axis: drill.axis,
+              concept: drill.concept,
+              solved: false
+            };
+            advanceTokens(210);
+            playChime('error');
+            render();
+          }
+        });
+      });
+
+      const solveRepairBtn = document.getElementById('solveRepairBtn');
+      if (solveRepairBtn) solveRepairBtn.addEventListener('click', () => {
+        if (state.repairDrill) {
+          state.repairDrill.solved = true;
+          playChime('success');
+          speakText(state.repairDrill.targetCard.sentence);
+          render();
+        }
+      });
+
+      const nextDrillBtn = document.getElementById('nextDrillBtn');
+      if (nextDrillBtn) nextDrillBtn.addEventListener('click', () => {
+        state.drillIndex = (state.drillIndex + 1) % GRID_DRILLS[state.lang].length;
+        state.hintLevel = 0;
+        state.emergencyPeek = false;
+        state.gridStatus = null;
+        state.selectedCardId = null;
+        state.repairDrill = null;
+        render();
+      });
+    }
+
+    // --- TAB 2 EVENTS ---
+    if (state.activeTab === 'phoneme') {
+      const trap = PHONEME_LAB[state.lang][state.phonemeDrillIndex];
+
+      document.querySelectorAll('[data-phoneme-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.phonemeDrillIndex = Number(btn.getAttribute('data-phoneme-idx'));
+          state.selectedPhonemeIdx = 1;
+          state.liveTranscript = '';
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-attempt]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.attemptMode = btn.getAttribute('data-attempt');
+          render();
+        });
+      });
+
+      document.querySelectorAll('[data-gop-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedPhonemeIdx = Number(btn.getAttribute('data-gop-idx'));
+          const p = trap.phonemes[state.selectedPhonemeIdx];
+          render();
+          if (p) speakText(p.play);
+        });
+      });
+
+      const playTarget = document.getElementById('playTargetPhonemeBtn');
+      if (playTarget) playTarget.addEventListener('click', () => speakText(trap.sentence, false, 'phonemeTargetWave'));
+
+      const simSpeak = document.getElementById('simSpeakBtn');
+      if (simSpeak) simSpeak.addEventListener('click', () => {
+        if (state.isRecording) return;
+        state.isRecording = true;
+        state.liveTranscript = '';
+        render();
+        const wave = document.getElementById('micWave');
+        if (wave) wave.classList.add('wave-active');
+
+        const words = trap.sentence.split(' ');
+        let wIdx = 0;
+        const stepInterval = setInterval(() => {
+          wIdx += 1;
+          state.liveTranscript = words.slice(0, wIdx).join(' ');
+          render();
+          const w2 = document.getElementById('micWave');
+          if (w2) w2.classList.add('wave-active');
+          if (wIdx >= words.length) {
+            clearInterval(stepInterval);
+            setTimeout(() => {
+              state.isRecording = false;
+              // Toggle to show fresh scored pass
+              state.attemptMode = state.attemptMode === 'mistake' ? 'native' : 'mistake';
+              playChime(state.attemptMode === 'native' ? 'success' : 'soft');
+              render();
+            }, 320);
+          }
+        }, 260);
+      });
+    }
+
+    // --- TAB 3 EVENTS ---
+    if (state.activeTab === 'camera') {
+      document.querySelectorAll('[data-cam-scene]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.cameraScene = btn.getAttribute('data-cam-scene');
+          state.cameraScanned = false;
+          state.cameraScanning = false;
+          state.cameraPickedId = null;
+          render();
+        });
+      });
+
+      const scanBtn = document.getElementById('scanCameraBtn');
+      if (scanBtn) scanBtn.addEventListener('click', () => {
+        if (state.cameraScanning) return;
+        state.cameraScanning = true;
+        state.cameraPickedId = null;
+        render();
+        setTimeout(() => {
+          state.cameraScanning = false;
+          state.cameraScanned = true;
+          advanceTokens(165);
+          playChime('success');
+          render();
+        }, 560);
+      });
+
+      const toggleJson = document.getElementById('toggleCamJsonBtn');
+      if (toggleJson) toggleJson.addEventListener('click', () => {
+        state.cameraShowJson = !state.cameraShowJson;
+        render();
+      });
+
+      document.querySelectorAll('[data-cam-card]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.cameraPickedId = btn.getAttribute('data-cam-card');
+          const langDrill = CAMERA_SCENES[state.cameraScene].drills[state.lang];
+          const card = langDrill.cards.find(c => c.id === state.cameraPickedId);
+          playChime(state.cameraPickedId === 'live' ? 'success' : 'error');
+          if (card) speakText(card.sentence);
+          render();
+        });
+      });
+    }
+
+    // --- TAB 4 EVENTS ---
+    if (state.activeTab === 'roleplay') {
+      const rp = ROLEPLAY_DATA[state.lang];
+
+      const resetFn = () => {
+        resetRoleplayForLang();
+        state.tokens = 640;
+        render();
+      };
+      const r1 = document.getElementById('resetRoleplayBtn');
+      const r2 = document.getElementById('resetRoleplayBtn2');
+      if (r1) r1.addEventListener('click', resetFn);
+      if (r2) r2.addEventListener('click', resetFn);
+
+      const compactBtn = document.getElementById('simCompactionBtn');
+      if (compactBtn) compactBtn.addEventListener('click', () => {
+        advanceTokens(1200);
+        playChime('soft');
+        render();
+      });
+
+      document.querySelectorAll('[data-rp-opt]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-rp-opt'));
+          const opt = rp.turns[state.rpStep].options[idx];
+          state.rpMessages.push({ role: 'user', text: opt.text });
+          state.rpMessages.push({
+            role: 'npc',
+            text: opt.reply.spokenReply,
+            recast: opt.reply.recastCorrection,
+            sceneId: opt.reply.nextSceneId
+          });
+          state.rpLastMeta = opt.reply;
+          state.rpStep += 1;
+          advanceTokens(340);
+          playChime(opt.isMistake ? 'soft' : 'success');
+          render();
+          speakText(opt.reply.spokenReply);
+        });
+      });
+
+      const form = document.getElementById('rpCustomForm');
+      if (form) form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('rpCustomInput');
+        const val = (input.value || '').trim();
+        if (!val) return;
+        const turn = rp.turns[state.rpStep];
+        // Simple local heuristic: check if user triggered an article/gender slip or valid turn
+        const lower = val.toLowerCase();
+        const isSlip = (state.lang === 'de' && /\bein kaffee\b/.test(lower))
+          || (state.lang === 'fr' && /\bun baguette\b/.test(lower))
+          || (state.lang === 'it' && /\buno acqua\b/.test(lower))
+          || (state.lang === 'es' && /\buna billete\b/.test(lower))
+          || (state.lang === 'en' && /\bi wanting\b/.test(lower));
+
+        const matchedOpt = isSlip
+          ? (turn.options.find(o => o.isMistake) || turn.options[0])
+          : turn.options[0];
+
+        state.rpMessages.push({ role: 'user', text: val });
+        state.rpMessages.push({
+          role: 'npc',
+          text: matchedOpt.reply.spokenReply,
+          recast: matchedOpt.reply.recastCorrection,
+          sceneId: matchedOpt.reply.nextSceneId
+        });
+        state.rpLastMeta = matchedOpt.reply;
+        state.rpStep += 1;
+        advanceTokens(360);
+        playChime(isSlip ? 'soft' : 'success');
+        render();
+        speakText(matchedOpt.reply.spokenReply);
+      });
+    }
+  }
+
+  // Static header control listeners
+  document.getElementById('dialectSelect').addEventListener('change', (e) => {
+    state.dialect = e.target.value;
+    render();
+  });
+
+  document.getElementById('speedToggleBtn').addEventListener('click', () => {
+    state.slowSpeed = !state.slowSpeed;
+    render();
+  });
+
+  document.getElementById('genderToggleBtn').addEventListener('click', () => {
+    state.genderCues = !state.genderCues;
+    render();
+  });
+
+  document.getElementById('telemetryToggleBtn').addEventListener('click', () => {
+    state.telemetryOpen = !state.telemetryOpen;
+    renderTelemetry();
+  });
+
+  // Initial render
+  render();
+})();
+</script>
+</body>
+</html>
