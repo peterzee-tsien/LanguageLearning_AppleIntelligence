@@ -129,7 +129,10 @@ public final class ImmersionGridViewModel {
     }
 
     private func recordFSRS(for sentence: VerifiedSentence, rating: ReviewRating) async {
-        let lexical = Dictionary(uniqueKeysWithValues: sentence.lemmas.map { ($0, rating) })
+        let lexical = Dictionary(
+            sentence.lemmas.map { ($0, rating) },
+            uniquingKeysWith: { first, _ in first }
+        )
         let morpho: [String: ReviewRating] = [grid.contrastAxis.rawValue: rating]
         let obs = UtteranceObservation(lexicalRatings: lexical, morphosyntaxRatings: morpho)
         await fsrsStore.record(observation: obs, language: grid.language)
@@ -140,14 +143,19 @@ public final class ImmersionGridViewModel {
 
 public struct ImmersionGridView: View {
     @Bindable private var viewModel: ImmersionGridViewModel
+    private let onCorrectSelection: (() -> Void)?
 
     private let columns = [
         GridItem(.flexible(), spacing: 14),
         GridItem(.flexible(), spacing: 14)
     ]
 
-    public init(viewModel: ImmersionGridViewModel) {
+    public init(
+        viewModel: ImmersionGridViewModel,
+        onCorrectSelection: (() -> Void)? = nil
+    ) {
         self.viewModel = viewModel
+        self.onCorrectSelection = onCorrectSelection
     }
 
     public var body: some View {
@@ -253,7 +261,12 @@ public struct ImmersionGridView: View {
                     highlightContrastCue: viewModel.hintStage >= .visualHighlightAndSlowAudio && index == viewModel.grid.targetSlotIndex,
                     showGermanGenderCue: viewModel.grid.language == .german && viewModel.showGermanGenderMicroCues
                 ) {
-                    Task { await viewModel.selectSlot(at: index) }
+                    Task {
+                        await viewModel.selectSlot(at: index)
+                        if viewModel.isCorrectAnswer {
+                            onCorrectSelection?()
+                        }
+                    }
                 }
             }
         }
@@ -305,21 +318,13 @@ private struct MinimalPairCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .topTrailing) {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.secondary.opacity(0.12))
-                        .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                        .overlay {
-                            VStack(spacing: 6) {
-                                Image(systemName: "photo.fill")
-                                    .font(.title2)
-                                    .foregroundStyle(.secondary)
-                                Text(slot.scene.conceptKey.replacingOccurrences(of: "_", with: " "))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            .padding(8)
-                        }
+                    SceneArtworkView(
+                        conceptKey: slot.scene.conceptKey,
+                        contrastValue: slot.contrastValue,
+                        dominantColors: slot.scene.dominantColors
+                    )
+                    .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                     if showGermanGenderCue, let gender = slot.sentence.primaryGender {
                         Text(gender.germanNominativeArticle)
@@ -432,14 +437,9 @@ private struct ContrastRepairSheet: View {
                 .accessibilityLabel("Play \(label) slowly")
             }
 
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color.secondary.opacity(0.12))
+            SceneArtworkView(conceptKey: sceneID, compact: true)
                 .frame(height: 92)
-                .overlay {
-                    Text(sceneID)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
 
             Text(sentence)
                 .font(.headline)

@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 6.2
 // Verba — iOS 26 Native Local-AI Dynamic Immersion App (EFIGS)
 
 import PackageDescription
@@ -79,12 +79,15 @@ let package = Package(
             ]
         ),
 
-        // Unit tests for pure FSRS math and deterministic EFIGS linguistic verification.
+        // Unit tests for pure FSRS math, EFIGS linguistic verification, and AFM pronunciation criteria.
         .testTarget(
             name: "VerbaCoreTests",
             dependencies: [
                 "VerbaCore",
-                "VerbaCurriculum"
+                "VerbaCurriculum",
+                "VerbaSpeech",
+                "VerbaAI",
+                "VerbaUI"
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v6)

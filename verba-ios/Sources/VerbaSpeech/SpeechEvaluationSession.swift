@@ -4,7 +4,7 @@ import VerbaCore
 import Speech
 #endif
 #if canImport(AVFAudio)
-import AVFAudio
+@preconcurrency import AVFAudio
 #endif
 #if canImport(Accelerate)
 import Accelerate
@@ -175,7 +175,7 @@ public actor SpeechEvaluationSession {
     ) async throws {
         #if canImport(Speech)
         let locale = dialect.locale
-        let transcriber = SpeechTranscriber(locale: locale, preset: .offlineTranscription)
+        let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
         guard let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) else {
             onProgress?(1.0)
             return // Already installed
@@ -200,10 +200,15 @@ public actor SpeechEvaluationSession {
 
     /// Captures and evaluates a single spoken utterance using a fresh single-use `SpeechAnalyzer`
     /// pre-warmed via `prepareToAnalyze(in:)` before opening the mic indicator.
+    /// - Parameters:
+    ///   - autoStopOnSilence: Set `false` for open-ended exams (TEF/TCF) and roleplay so thinking pauses never cut off the speaker before they tap Stop/Send.
+    ///   - trailingSilenceMs: Hang-time before auto-stopping when `autoStopOnSilence` is `true` (default `1_100` ms).
     public func evaluateUtterance(
         targetSentence: VerifiedSentence,
         dialect: EFIGSDialect,
-        maxDurationSeconds: Double = 12.0,
+        maxDurationSeconds: Double = 15.0,
+        autoStopOnSilence: Bool = true,
+        trailingSilenceMs: Int = 1_100,
         onReadyToSpeak: @escaping @Sendable () -> Void = {},
         onVolatileText: @escaping @Sendable (String) -> Void = { _ in },
         onAudioLevel: @escaping @Sendable (Float) -> Void = { _ in }
@@ -238,11 +243,15 @@ public actor SpeechEvaluationSession {
         let transcriptTask = Task<String, Error> {
             var finalized = ""
             for try await result in transcriber.results {
-                let text = String(result.text.characters)
+                let text = String(result.text.characters).trimmingCharacters(in: .whitespacesAndNewlines)
                 if result.isFinal {
-                    finalized += (finalized.isEmpty ? "" : " ") + text
+                    if !text.isEmpty {
+                        finalized += (finalized.isEmpty ? "" : " ") + text
+                    }
+                    onVolatileText(finalized)
                 } else {
-                    onVolatileText(text)
+                    let combined = finalized.isEmpty ? text : (text.isEmpty ? finalized : "\(finalized) \(text)")
+                    onVolatileText(combined)
                 }
             }
             return finalized
@@ -264,7 +273,7 @@ public actor SpeechEvaluationSession {
         let analyzerConverter = AVAudioConverter(from: hwFormat, to: analyzerFormat)
         let pcm16kConverter = AVAudioConverter(from: hwFormat, to: pcm16kFormat)
         let captureBox = AudioEngineBox(engine: engine, inputNode: inputNode)
-        let vadBox = VADStateBox(detector: SileroVADEndpointDetector())
+        let vadBox = VADStateBox(detector: SileroVADEndpointDetector(trailingSilenceMs: trailingSilenceMs))
         let captureStart = Date()
 
         await withCheckedContinuation { (captureDone: CheckedContinuation<Void, Never>) in
@@ -279,7 +288,7 @@ public actor SpeechEvaluationSession {
             }
 
             // Safety timeout guard so a silent room cannot record indefinitely.
-            Task {
+            let timeoutTask = Task {
                 try? await Task.sleep(for: .seconds(maxDurationSeconds))
                 finishOnce.fire()
             }
@@ -306,7 +315,8 @@ public actor SpeechEvaluationSession {
                     #endif
                     onAudioLevel(min(max(rms * 6.0, 0.0), 1.0))
 
-                    if vadBox.ingest(pcm16kChunk: chunk) {
+                    if autoStopOnSilence && vadBox.ingest(pcm16kChunk: chunk) {
+                        timeoutTask.cancel()
                         finishOnce.fire()
                     }
                 }
@@ -317,6 +327,7 @@ public actor SpeechEvaluationSession {
                 try engine.start()
                 onReadyToSpeak()
             } catch {
+                timeoutTask.cancel()
                 finishOnce.fire()
             }
         }
@@ -378,15 +389,24 @@ public actor SpeechEvaluationSession {
         }
 
         var error: NSError?
-        var consumed = false
-        converter.convert(to: outputBuffer, error: &error) { _, outStatus in
-            if consumed {
-                outStatus.pointee = .noDataNow
-                return nil
+        final class OneShotBufferBox: @unchecked Sendable {
+            private var consumed = false
+            private let buffer: AVAudioPCMBuffer
+            init(_ buffer: AVAudioPCMBuffer) { self.buffer = buffer }
+            func take() -> AVAudioPCMBuffer? {
+                guard !consumed else { return nil }
+                consumed = true
+                return buffer
             }
-            consumed = true
-            outStatus.pointee = .haveData
-            return buffer
+        }
+        let box = OneShotBufferBox(buffer)
+        converter.convert(to: outputBuffer, error: &error) { _, outStatus in
+            if let next = box.take() {
+                outStatus.pointee = .haveData
+                return next
+            }
+            outStatus.pointee = .noDataNow
+            return nil
         }
         return error == nil ? outputBuffer : nil
     }

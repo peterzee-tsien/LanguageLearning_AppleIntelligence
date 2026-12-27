@@ -445,7 +445,7 @@ public actor MultiDimensionalFSRSStore {
 
     public init(engine: FSRSEngine = FSRSEngine(), initialCards: [FSRSCardState] = []) {
         self.engine = engine
-        self.cards = Dictionary(uniqueKeysWithValues: initialCards.map { ($0.nodeID, $0) })
+        self.cards = Dictionary(initialCards.map { ($0.nodeID, $0) }, uniquingKeysWith: { _, latest in latest })
     }
 
     public func card(for nodeID: MemoryNodeID) -> FSRSCardState {

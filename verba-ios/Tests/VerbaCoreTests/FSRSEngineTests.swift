@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import VerbaCore
 @testable import VerbaCurriculum
+@testable import VerbaSpeech
+@testable import VerbaAI
+@testable import VerbaUI
 
 // MARK: - Multi-Dimensional FSRS v4/v5 Tests
 
@@ -217,5 +220,276 @@ struct LinguisticVerifierTests {
         #expect(!badScene.isValid)
         #expect(badScene.issues.contains(.invalidSceneReference(sceneID: "scn_hallucinated_999")))
         #expect(badScene.issues.contains(.identicalContrastSentences))
+    }
+}
+
+// MARK: - AFM Pronunciation Generator Criteria & IPA Parsing Tests
+
+@Suite("AFM Pronunciation Difficulty Criteria & Parser")
+struct PronunciationGeneratorTests {
+    @Test("CEFR difficulty profiles scale word count and target sound density monotonically")
+    func difficultyCriteriaMonotonicity() {
+        let a1 = PronunciationDifficultyProfile.profile(for: .a1)
+        let a2 = PronunciationDifficultyProfile.profile(for: .a2)
+        let b1 = PronunciationDifficultyProfile.profile(for: .b1)
+        let b2 = PronunciationDifficultyProfile.profile(for: .b2)
+
+        #expect(a1.wordRange.upperBound <= a2.wordRange.upperBound)
+        #expect(a2.wordRange.upperBound <= b1.wordRange.upperBound)
+        #expect(b1.wordRange.upperBound <= b2.wordRange.upperBound)
+        #expect(a1.targetSoundHits.upperBound <= b2.targetSoundHits.upperBound)
+        #expect(a1.topicPool.count >= 10)
+        #expect(b2.topicPool.count >= 10)
+    }
+
+    @Test("IPA parser preserves liaison, geminate duration, long vowels, and primary stress")
+    func ipaParserPreservesPhoneticMetadata() {
+        let frTokens = PronunciationIPAParser.tokenize(ipa: "/le.z‿a.mi mɑ̃ʒ/", language: .french)
+        #expect(frTokens.contains(where: { $0.symbol == "ɑ̃" }))
+        #expect(frTokens.contains(where: { $0.isLiaisonSegment }))
+
+        let itTokens = PronunciationIPAParser.tokenize(ipa: "/la ˈpalːa/", language: .italian)
+        #expect(itTokens.contains(where: { $0.symbol == "lː" && $0.durationClass == .geminateConsonant }))
+        #expect(itTokens.contains(where: { $0.stress == .primary }))
+
+        let deTokens = PronunciationIPAParser.tokenize(ipa: "/das ʁaːt/", language: .german)
+        #expect(deTokens.contains(where: { $0.symbol == "aː" && $0.durationClass == .longVowel }))
+        #expect(deTokens.contains(where: { $0.symbol == "t" && $0.isFinalDevoiced }))
+    }
+
+    @Test("Randomized pronunciation generator produces valid tokens and respects anti-repetition")
+    func generatorAntiRepetition() async {
+        let tutor = TutorEngine(repository: InMemorySceneGraphRepository())
+        let first = await tutor.generateRandomizedPronunciationDrill(
+            request: PronunciationGenerationRequest(
+                language: .french,
+                dialect: .frFR,
+                cefrLevel: .a1,
+                targetPhonemeFocus: "/y/ vs /u/",
+                contrastPairHint: "tu /ty/ · tout /tu/"
+            )
+        )
+        #expect(!first.sentence.text.isEmpty)
+        #expect(!first.sentence.ipaTokens.isEmpty)
+
+        let second = await tutor.generateRandomizedPronunciationDrill(
+            request: PronunciationGenerationRequest(
+                language: .french,
+                dialect: .frFR,
+                cefrLevel: .a1,
+                targetPhonemeFocus: "/y/ vs /u/",
+                recentSentences: [first.sentence.text]
+            )
+        )
+        #expect(!second.sentence.text.isEmpty)
+        #expect(second.sentence.text != first.sentence.text)
+    }
+
+    @Test("Randomized 2x2 immersion generator returns 4 distinct slots and valid target index")
+    func immersionGeneratorValidity() async {
+        let tutor = TutorEngine(repository: InMemorySceneGraphRepository())
+        let outcome = await tutor.generateRandomizedImmersionDrill(
+            request: ImmersionGenerationRequest(
+                language: .german,
+                dialect: .deDE,
+                cefrLevel: .a2,
+                contrastAxis: .caseMotion
+            )
+        )
+        #expect(outcome.grid.slots.count == 4)
+        #expect(outcome.grid.slots.indices.contains(outcome.grid.targetSlotIndex))
+        #expect(outcome.grid.targetSlot != nil)
+        #expect(!outcome.grid.targetLanguageHint.isEmpty)
+    }
+
+    @Test("Randomized roleplay generator returns opening line, objective, and 3 starter prompts")
+    func roleplayGeneratorValidity() async {
+        let tutor = TutorEngine(repository: InMemorySceneGraphRepository())
+        let outcome = await tutor.generateRandomizedRoleplayScenario(
+            request: RoleplayGenerationRequest(
+                language: .italian,
+                dialect: .itIT,
+                cefrLevel: .b2,
+                settingCategory: .workAndCulture
+            )
+        )
+        #expect(!outcome.title.isEmpty)
+        #expect(!outcome.openingLine.isEmpty)
+        #expect(!outcome.objective.isEmpty)
+        #expect(outcome.starterPrompts.count == 3)
+        #expect(!outcome.validSceneIDs.isEmpty)
+    }
+
+    @Test("TEF/TCF exam simulator matches official durations and produces subject, examiner reply, and NCLC report")
+    func tefTcfExamSimulatorEndToEnd() async {
+        #expect(FrenchExamTaskType.tefSectionA.speakingDurationSeconds == 300)
+        #expect(FrenchExamTaskType.tefSectionB.speakingDurationSeconds == 600)
+        #expect(FrenchExamTaskType.tcfTache1.speakingDurationSeconds == 120)
+        #expect(FrenchExamTaskType.tcfTache2.prepDurationSeconds == 120)
+        #expect(FrenchExamTaskType.tcfTache2.speakingDurationSeconds == 210)
+        #expect(FrenchExamTaskType.tcfTache3.speakingDurationSeconds == 270)
+
+        let tutor = TutorEngine(repository: InMemorySceneGraphRepository())
+        let subject = await tutor.generateExamSubject(
+            taskType: .tefSectionB,
+            targetLevel: .b2,
+            dialect: .frCA
+        )
+        #expect(!subject.subject.documentBody.isEmpty)
+        #expect(subject.subject.helpfulStarters.count == 3)
+
+        var transcript: [ExamTranscriptEntry] = [
+            ExamTranscriptEntry(speaker: .examiner, text: subject.subject.examinerOpening),
+            ExamTranscriptEntry(speaker: .candidate, text: "Écoute, je comprends que tu sois occupé, mais cette semaine sans Wi-Fi nous ferait vraiment du bien.")
+        ]
+        let turn = await tutor.generateExamExaminerReply(
+            candidateUtterance: transcript.last!.text,
+            exam: subject,
+            transcript: transcript
+        )
+        #expect(!turn.turn.examinerReply.isEmpty)
+        transcript.append(ExamTranscriptEntry(speaker: .examiner, text: turn.turn.examinerReply))
+
+        let eval = await tutor.evaluateExamPerformance(exam: subject, transcript: transcript, elapsedSeconds: 90)
+        #expect(!eval.report.estimatedCEFR.isEmpty)
+        #expect(eval.report.estimatedNCLC.contains("NCLC"))
+        #expect((1...10).contains(eval.report.taskCompletionScore))
+        #expect((1...10).contains(eval.report.grammarAccuracyScore))
+        #expect(eval.metrics.isPartialEvaluation)
+    }
+
+    @Test("IRCC calibrator strictly caps incomplete TEF Section A and enforces CEFR-NCLC alignment")
+    func irccCalibrationStrictness() {
+        // Empty transcript must never crash (regression test for 1..<0 range trap).
+        let emptyMetrics = ExamObjectiveMetrics.compute(transcript: [], taskType: .tefSectionA, elapsedSeconds: 0)
+        #expect(emptyMetrics.candidateTurns == 0)
+        #expect(emptyMetrics.isPartialEvaluation)
+
+        let partialTranscript = [
+            ExamTranscriptEntry(speaker: .examiner, text: "Bonjour, quel poste vous intéresse ?"),
+            ExamTranscriptEntry(speaker: .candidate, text: "Bonjour, quels sont les horaires ?"),
+            ExamTranscriptEntry(speaker: .examiner, text: "Du lundi au vendredi de 9h à 17h."),
+            ExamTranscriptEntry(speaker: .candidate, text: "Quel est le salaire ?")
+        ]
+        let metrics = ExamObjectiveMetrics.compute(
+            transcript: partialTranscript,
+            taskType: .tefSectionA,
+            elapsedSeconds: 45
+        )
+        #expect(metrics.questionsAsked == 2)
+        #expect(metrics.isPartialEvaluation)
+        #expect(metrics.completionRatio < 0.35)
+
+        // Even if AFM returns inflated raw scores + mismatched B1/NCLC 7, calibrator strictly caps & aligns!
+        let inflatedRaw = ExamEvaluationReport(
+            estimatedCEFR: "B1",
+            estimatedNCLC: "NCLC 7",
+            taskCompletionScore: 8,
+            fluencyCoherenceScore: 8,
+            lexicalRangeScore: 8,
+            grammarAccuracyScore: 8,
+            overallSummary: "Bon début.",
+            strengths: ["Clair", "Poli"],
+            improvements: ["Poser plus de questions", "Développer"]
+        )
+        let calibrated = IRCCScoreCalibrator.calibrate(raw: inflatedRaw, metrics: metrics)
+        #expect(calibrated.taskCompletionScore <= 3)
+        #expect(calibrated.estimatedNCLC != "NCLC 7")
+        #expect(calibrated.overallSummary.contains("Évaluation partielle"))
+
+        // Verify official IRCC mapping consistency across the scale.
+        #expect(IRCCScoreCalibrator.officialIRCCBand(forWeightedScore: 5.0) == ("B1", "NCLC 5"))
+        #expect(IRCCScoreCalibrator.officialIRCCBand(forWeightedScore: 6.0) == ("B1+", "NCLC 6"))
+        #expect(IRCCScoreCalibrator.officialIRCCBand(forWeightedScore: 7.0) == ("B2", "NCLC 7"))
+        #expect(IRCCScoreCalibrator.officialIRCCBand(forWeightedScore: 8.0) == ("B2", "NCLC 8"))
+        #expect(IRCCScoreCalibrator.officialIRCCBand(forWeightedScore: 9.2) == ("C1", "NCLC 10"))
+    }
+
+    @Test("Immersion slot templates and validator guarantee 4 visually and textually distinct options")
+    func immersionSlotDistinctnessAndValidation() {
+        for axis in ContrastAxis.allCases {
+            for level in CEFRLevel.allCases {
+                let templates = ImmersionSlotTemplateLibrary.templates(for: axis, level: level)
+                #expect(!templates.isEmpty)
+                for template in templates {
+                    #expect(template.count == 4)
+                    #expect(Set(template.map(\.sceneConceptKey)).count == 4)
+                    #expect(Set(template.map(\.contrastLabel)).count == 4)
+                    let visualSigs = template.map {
+                        SceneArtworkView.visualSignature(conceptKey: $0.sceneConceptKey, contrastValue: $0.contrastLabel)
+                    }
+                    #expect(Set(visualSigs).count == 4, "Visual collision for \(axis.rawValue) \(level.rawValue): \(visualSigs)")
+                }
+            }
+        }
+
+        // Duplicate sentences from AFM must be rejected even when assigned distinct slots.
+        let assigned = ImmersionSlotTemplateLibrary.pickRotatedTemplate(for: .verbTense, level: .a1)
+        let dupQuad = GeneratedImmersionQuad(
+            cards: [
+                GeneratedImmersionCard(sentence: "L'homme mange une pomme.", sceneConceptKey: "man_eat_apple", contrastLabel: "present tense", englishGloss: "The man eats an apple."),
+                GeneratedImmersionCard(sentence: "L'homme mange une pomme.", sceneConceptKey: "man_eat_apple", contrastLabel: "present tense", englishGloss: "The man eats an apple."),
+                GeneratedImmersionCard(sentence: "L'homme mange une pomme.", sceneConceptKey: "man_eat_apple", contrastLabel: "present tense", englishGloss: "The man eats an apple."),
+                GeneratedImmersionCard(sentence: "L'homme mange une pomme.", sceneConceptKey: "man_eat_apple", contrastLabel: "present tense", englishGloss: "The man eats an apple.")
+            ],
+            targetLanguageHint: "Regarde l'action."
+        )
+        #expect(ImmersionQuadValidator.bindAndValidate(raw: dupQuad, assignedSlots: assigned) == nil)
+
+        // Distinct sentences with collapsed AFM keys/labels get bound to the 4 guaranteed-distinct slots!
+        let collapsedKeysQuad = GeneratedImmersionQuad(
+            cards: [
+                GeneratedImmersionCard(sentence: "L'homme mange une pomme.", sceneConceptKey: "man_eat_apple", contrastLabel: "present tense", englishGloss: "The man eats an apple."),
+                GeneratedImmersionCard(sentence: "La femme boit de l'eau.", sceneConceptKey: "man_eat_apple", contrastLabel: "present tense", englishGloss: "The woman drinks water."),
+                GeneratedImmersionCard(sentence: "L'enfant mange du pain.", sceneConceptKey: "man_eat_apple", contrastLabel: "present tense", englishGloss: "The child eats bread."),
+                GeneratedImmersionCard(sentence: "La femme boit un café.", sceneConceptKey: "man_eat_apple", contrastLabel: "present tense", englishGloss: "The woman drinks coffee.")
+            ],
+            targetLanguageHint: "Regarde l'action."
+        )
+        let bound = ImmersionQuadValidator.bindAndValidate(raw: collapsedKeysQuad, assignedSlots: assigned)
+        #expect(bound != nil)
+        #expect(Set(bound!.cards.map(\.sceneConceptKey)).count == 4)
+        #expect(Set(bound!.cards.map(\.contrastLabel)).count == 4)
+    }
+
+    @Test("ImmersionGridViewModel handles sentences with duplicate lemmas without crashing")
+    @MainActor
+    func immersionDuplicateLemmasNoCrash() async {
+        // Regression test for SIGTRAP in Dictionary(uniqueKeysWithValues:) on "L'homme boit de l'eau."
+        // where token "l" appears twice!
+        let repeatedLemmaSentence = VerifiedSentence(
+            id: "dup_lemma_test",
+            language: .french,
+            dialect: .frFR,
+            text: "L'homme boit de l'eau.",
+            cefrLevel: .a1,
+            lemmas: ["l", "homme", "boit", "de", "l", "eau"],
+            ipaTokens: [],
+            ipaTranscription: ""
+        )
+        let slot = MinimalPairSlot(
+            scene: SceneAsset(id: "s0", conceptKey: "man_drink_water", avifResourcePath: "s0.avif"),
+            sentence: repeatedLemmaSentence,
+            contrastValue: "drink_water"
+        )
+        let grid = MinimalPairGrid(
+            id: "grid_dup_test",
+            language: .french,
+            dialect: .frFR,
+            contrastAxis: .verbTense,
+            cefrLevel: .a1,
+            slots: [slot],
+            targetSlotIndex: 0,
+            targetLanguageHint: "Observe l'eau."
+        )
+        let vm = ImmersionGridViewModel(
+            grid: grid,
+            ttsEngine: LocalTTSEngine(),
+            tutorEngine: TutorEngine(repository: InMemorySceneGraphRepository()),
+            fsrsStore: MultiDimensionalFSRSStore(),
+            masterySnapshot: LearnerMasterySnapshot(language: .french, cefrLevel: .a1, knownLemmas: [])
+        )
+        await vm.selectSlot(at: 0)
+        #expect(vm.isCorrectAnswer)
     }
 }

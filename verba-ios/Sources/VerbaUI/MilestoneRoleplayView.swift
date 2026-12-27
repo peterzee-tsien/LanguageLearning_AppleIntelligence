@@ -89,13 +89,15 @@ public final class MilestoneRoleplayViewModel {
 
     /// Pre-warms `LanguageModelSession` KV prefixes on the Neural Engine while speaking the opening line.
     public func startScenario() async {
+        let opening = messages.first?.text
         async let prewarm: Void = tutorEngine.prewarmRoleplaySession(
             language: language,
             dialect: dialect,
             cefrLevel: masterySnapshot.cefrLevel,
-            scenarioBrief: scenarioBrief
+            scenarioBrief: scenarioBrief,
+            openingLine: opening
         )
-        if let opening = messages.first?.text {
+        if let opening {
             try? await ttsEngine.speak(
                 opening,
                 dialect: dialect,
@@ -131,6 +133,8 @@ public final class MilestoneRoleplayViewModel {
             let evaluation = try await speechSession.evaluateUtterance(
                 targetSentence: openTurnSentence,
                 dialect: dialect,
+                maxDurationSeconds: 60.0,
+                autoStopOnSilence: false,
                 onReadyToSpeak: {},
                 onVolatileText: { [weak self] partial in
                     Task { @MainActor in
@@ -200,15 +204,24 @@ public final class MilestoneRoleplayViewModel {
 
 public struct MilestoneRoleplayView: View {
     @Bindable private var viewModel: MilestoneRoleplayViewModel
+    private let starterPrompts: [String]
+    @State private var typedReply: String = ""
 
-    public init(viewModel: MilestoneRoleplayViewModel) {
+    public init(
+        viewModel: MilestoneRoleplayViewModel,
+        starterPrompts: [String] = []
+    ) {
         self.viewModel = viewModel
+        self.starterPrompts = starterPrompts
     }
 
     public var body: some View {
         VStack(spacing: 0) {
             storySceneHeader
             conversationTranscript
+            if !starterPrompts.isEmpty {
+                starterPromptStrip
+            }
             liveVolatileBanner
             voiceControlFooter
         }
@@ -222,19 +235,9 @@ public struct MilestoneRoleplayView: View {
 
     private var storySceneHeader: some View {
         ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.secondary.opacity(0.14))
-                .frame(height: 150)
-                .overlay {
-                    VStack(spacing: 6) {
-                        Image(systemName: "theatermasks.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(.secondary)
-                        Text(viewModel.currentSceneID)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            SceneArtworkView(conceptKey: viewModel.currentSceneID, compact: true)
+                .frame(height: 100)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             HStack {
                 if viewModel.objectiveMet {
@@ -363,35 +366,86 @@ public struct MilestoneRoleplayView: View {
         }
     }
 
+    private var starterPromptStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(starterPrompts, id: \.self) { prompt in
+                    Button {
+                        Task { await viewModel.submitLearnerUtterance(prompt) }
+                    } label: {
+                        Text(prompt)
+                            .font(.caption.weight(.medium))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: 260, alignment: .leading)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(Color.accentColor.opacity(0.12), in: Capsule())
+                            .foregroundStyle(.primary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(viewModel.isThinking || viewModel.isListening)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
+    }
+
     private var voiceControlFooter: some View {
-        HStack(spacing: 16) {
-            Toggle(isOn: $viewModel.slowTutorPlayback) {
-                Label("0.75×", systemImage: "tortoise.fill")
-                    .font(.caption.weight(.semibold))
-            }
-            .toggleStyle(.button)
-            .controlSize(.small)
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                TextField("Type a reply in \(viewModel.language.nativeName)…", text: $typedReply)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.send)
+                    .onSubmit { sendTypedReply() }
+                    .disabled(viewModel.isThinking || viewModel.isListening)
 
-            Spacer()
-
-            Button {
-                Task { await viewModel.toggleVoiceTurn() }
-            } label: {
-                Label(
-                    viewModel.isListening ? "Finish Turn" : "Speak Reply",
-                    systemImage: viewModel.isListening ? "stop.circle.fill" : "mic.circle.fill"
-                )
-                .font(.headline)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 11)
-                .background(viewModel.isListening ? Color.red : Color.accentColor, in: Capsule())
-                .foregroundStyle(.white)
+                Button {
+                    sendTypedReply()
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.title2)
+                }
+                .disabled(typedReply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.isThinking || viewModel.isListening)
             }
-            .disabled(viewModel.isThinking)
+
+            HStack(spacing: 16) {
+                Toggle(isOn: $viewModel.slowTutorPlayback) {
+                    Label("0.75×", systemImage: "tortoise.fill")
+                        .font(.caption.weight(.semibold))
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+
+                Spacer()
+
+                Button {
+                    Task { await viewModel.toggleVoiceTurn() }
+                } label: {
+                    Label(
+                        viewModel.isListening ? "Finish Turn" : "Speak Reply",
+                        systemImage: viewModel.isListening ? "stop.circle.fill" : "mic.circle.fill"
+                    )
+                    .font(.headline)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                    .background(viewModel.isListening ? Color.red : Color.accentColor, in: Capsule())
+                    .foregroundStyle(.white)
+                }
+                .disabled(viewModel.isThinking)
+            }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
         .background(.bar)
+    }
+
+    private func sendTypedReply() {
+        let trimmed = typedReply.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        typedReply = ""
+        Task { await viewModel.submitLearnerUtterance(trimmed) }
     }
 }
 #endif

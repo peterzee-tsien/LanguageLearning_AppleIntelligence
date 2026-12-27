@@ -34,7 +34,7 @@ public enum EFIGSPhonemeInventory {
     ]
 
     public static let indexBySymbol: [String: Int] = {
-        Dictionary(uniqueKeysWithValues: tokens.enumerated().map { ($0.element, $0.offset) })
+        Dictionary(tokens.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
     }()
 
     public static let blankIndex: Int = 0
@@ -475,22 +475,30 @@ public actor EFIGSPhonemeScorer {
             var frameSamples = 0
             var competitorVotes: [Int: Double] = [:]
 
-            for t in segment.startFrame...min(segment.endFrame, logPosteriors.count - 1) {
-                let row = logPosteriors[t]
-                let targetLP = Double(row[segment.vocabIndex])
-                var bestOtherIdx = segment.vocabIndex
-                var bestOtherLP = -Double.greatestFiniteMagnitude
+            if !logPosteriors.isEmpty {
+                let clampedStart = max(0, min(segment.startFrame, logPosteriors.count - 1))
+                let clampedEnd = max(clampedStart, min(segment.endFrame, logPosteriors.count - 1))
 
-                for v in 1..<row.count where v != segment.vocabIndex {
-                    let lp = Double(row[v])
-                    if lp > bestOtherLP {
-                        bestOtherLP = lp
-                        bestOtherIdx = v
+                for t in clampedStart...clampedEnd {
+                    let row = logPosteriors[t]
+                    guard segment.vocabIndex < row.count else { continue }
+                    let targetLP = Double(row[segment.vocabIndex])
+                    var bestOtherIdx = segment.vocabIndex
+                    var bestOtherLP = -Double.greatestFiniteMagnitude
+
+                    if row.count > 1 {
+                        for v in 1..<row.count where v != segment.vocabIndex {
+                            let lp = Double(row[v])
+                            if lp > bestOtherLP {
+                                bestOtherLP = lp
+                                bestOtherIdx = v
+                            }
+                        }
                     }
+                    marginSum += (targetLP - bestOtherLP)
+                    competitorVotes[bestOtherIdx, default: 0.0] += exp(bestOtherLP)
+                    frameSamples += 1
                 }
-                marginSum += (targetLP - bestOtherLP)
-                competitorVotes[bestOtherIdx, default: 0.0] += exp(bestOtherLP)
-                frameSamples += 1
             }
 
             let gopMargin = frameSamples > 0 ? marginSum / Double(frameSamples) : -3.0
@@ -561,7 +569,7 @@ public actor EFIGSPhonemeScorer {
     ) -> [DurationRatioMetric] {
         var metrics: [DurationRatioMetric] = []
 
-        if language == .italian {
+        if language == .italian, phonemeScores.count > 1 {
             for idx in 1..<phonemeScores.count where phonemeScores[idx].expectedDurationClass == .geminateConsonant {
                 let geminateMs = max(phonemeScores[idx].durationMs, 1.0)
                 let precedingMs = max(phonemeScores[idx - 1].durationMs, 1.0)

@@ -637,14 +637,15 @@ public actor InMemorySceneGraphRepository: SceneGraphRepository {
     private var inflectionsByKey: [String: InflectionRecord]
 
     public init(
-        scenes: [SceneAsset] = Self.seedScenes(),
-        lexicon: [LexiconEntry] = Self.seedLexicon(),
-        inflections: [InflectionRecord] = Self.seedInflections()
+        scenes: [SceneAsset] = InMemorySceneGraphRepository.seedScenes(),
+        lexicon: [LexiconEntry] = InMemorySceneGraphRepository.seedLexicon(),
+        inflections: [InflectionRecord] = InMemorySceneGraphRepository.seedInflections()
     ) {
-        self.scenesByID = Dictionary(uniqueKeysWithValues: scenes.map { ($0.id, $0) })
+        self.scenesByID = Dictionary(scenes.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         self.lexiconByLang = Dictionary(grouping: lexicon, by: \.language)
         self.inflectionsByKey = Dictionary(
-            uniqueKeysWithValues: inflections.map { ("\($0.language.rawValue):\($0.surfaceForm.lowercased())", $0) }
+            inflections.map { ("\($0.language.rawValue):\($0.surfaceForm.lowercased())", $0) },
+            uniquingKeysWith: { _, latest in latest }
         )
     }
 
